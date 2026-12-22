@@ -366,6 +366,39 @@ def clean_name(fn):
             return v
     return ' '.join(w.capitalize() for w in base.split(' '))
 
+import re
+
+def slugify_asset(filename):
+    base = os.path.splitext(os.path.basename(filename))[0].lower().strip()
+    return re.sub(r'[^a-z0-9]+', '-', base).strip('-')
+
+def find_compiled_bundle(assets_dir, crate_id, filename):
+    """Look up a verified compiled sidecar bundle in assets/_compiled/<crate>/<slug>/ or assets/_compiled/<slug>/."""
+    slug = slugify_asset(filename)
+    if not slug:
+        return None
+    candidates = [
+        (os.path.join(assets_dir, '_compiled', crate_id, slug, 'manifest.json'), f"assets/_compiled/{urllib.parse.quote(crate_id)}/{urllib.parse.quote(slug)}/manifest.json"),
+        (os.path.join(assets_dir, '_compiled', slug, 'manifest.json'), f"assets/_compiled/{urllib.parse.quote(slug)}/manifest.json"),
+    ]
+    for disk_path, web_url in candidates:
+        if os.path.isfile(disk_path):
+            try:
+                with open(disk_path, 'r', encoding='utf-8') as f:
+                    manifest = json.load(f)
+                if manifest.get('status') == 'verified':
+                    return {
+                        'compiled': True,
+                        'bundleUrl': web_url,
+                        'runtimeMode': manifest.get('runtimeMode', 'shader_archetype'),
+                        'archetype': manifest.get('archetype', 'legacy'),
+                        'badge': manifest.get('badge') or manifest.get('archetype', 'SMART').upper().replace('_', ' '),
+                        'defaultFraming': manifest.get('defaultFraming'),
+                    }
+            except Exception:
+                continue
+    return None
+
 def scan_asset_list(force=False):
     now = time.time()
     if not force and _ASSET_CACHE['assets'] is not None and (now - _ASSET_CACHE['last_scan'] < 10.0):
@@ -374,14 +407,14 @@ def scan_asset_list(force=False):
     valid_exts = {'.png', '.jpg', '.jpeg', '.webp', '.svg'}
 
     # 4 Structured Event Performance Crates:
-    # 1. Halloween: upcoming party crate (23 assets)
-    # 2. Diwali: festive heritage crate (29 assets)
-    # 3. Master Vault: comprehensive original collection (64 assets)
-    # 4. Kabir's Universe: curated story deck (17 assets)
+    # 1. Halloween: upcoming party crate
+    # 2. Diwali: festive heritage crate
+    # 3. Master Vault: comprehensive original collection (falls back to root assets/ if assets/Master doesn't exist)
+    # 4. Kabir's Universe: curated story deck
     crates_def = [
         {'id': 'halloween', 'name': 'Halloween', 'icon': '🎃', 'folder': 'Halloween', 'is_halloween': True, 'is_kabir': False},
         {'id': 'diwali', 'name': 'Diwali', 'icon': '🪔', 'folder': 'Diwali', 'is_halloween': False, 'is_kabir': False},
-        {'id': 'master', 'name': 'Master Vault', 'icon': '📁', 'folder': 'Master', 'is_halloween': False, 'is_kabir': False},
+        {'id': 'master', 'name': 'Master Vault', 'icon': '📁', 'folder': 'Master', 'is_halloween': False, 'is_kabir': False, 'fallback_root': True},
         {'id': 'kabir', 'name': "Kabir's Universe", 'icon': '📖', 'folder': "Kabir's universe", 'is_halloween': False, 'is_kabir': True},
     ]
 
@@ -409,16 +442,26 @@ def scan_asset_list(force=False):
 
     for c in crates_def:
         folder_full = os.path.join(assets_dir, c['folder'])
+        rel_prefix = f"{c['folder']}/"
         if not os.path.exists(folder_full):
-            crates_meta.append({
-                'id': c['id'],
-                'name': c['name'],
-                'icon': c['icon'],
-                'count': 0
-            })
-            continue
+            if c.get('fallback_root') and os.path.exists(assets_dir):
+                folder_full = assets_dir
+                rel_prefix = ""
+            else:
+                crates_meta.append({
+                    'id': c['id'],
+                    'name': c['name'],
+                    'icon': c['icon'],
+                    'count': 0
+                })
+                continue
 
-        files = sorted([f for f in os.listdir(folder_full) if os.path.splitext(f)[1].lower() in valid_exts and f != 'manifest.json'], key=lambda s: s.lower())
+        files = sorted([
+            f for f in os.listdir(folder_full)
+            if os.path.isfile(os.path.join(folder_full, f))
+            and os.path.splitext(f)[1].lower() in valid_exts
+            and f != 'manifest.json'
+        ], key=lambda s: s.lower())
         crate_count = 0
 
         # For Halloween, pair Squid Game Ominous immediately followed by Squid Games Cute
@@ -452,11 +495,12 @@ def scan_asset_list(force=False):
                 if match_fn:
                     seen_files.add(match_fn)
                     next_id = len(asset_list)
-                    quoted_rel = urllib.parse.quote(f"{c['folder']}/{match_fn}")
-                    asset_list.append({
+                    rel_fn = f"{rel_prefix}{match_fn}"
+                    quoted_rel = urllib.parse.quote(rel_fn)
+                    entry = {
                         'id': next_id,
                         'name': f"Kabir: {title}",
-                        'filename': f"{c['folder']}/{match_fn}",
+                        'filename': rel_fn,
                         'path': f"assets/{quoted_rel}",
                         'framing': 'world',
                         'crate': c['id'],
@@ -464,17 +508,25 @@ def scan_asset_list(force=False):
                         'crateIcon': c['icon'],
                         'collection': 'kabir',
                         'chapter': ch,
-                        'scene': title
-                    })
+                        'scene': title,
+                        'compiled': False,
+                    }
+                    bundle_info = find_compiled_bundle(assets_dir, c['id'], match_fn)
+                    if bundle_info:
+                        entry.update(bundle_info)
+                        if bundle_info.get('defaultFraming'):
+                            entry['framing'] = bundle_info['defaultFraming']
+                    asset_list.append(entry)
                     crate_count += 1
             for f in files:
                 if f not in seen_files:
                     next_id = len(asset_list)
-                    quoted_rel = urllib.parse.quote(f"{c['folder']}/{f}")
-                    asset_list.append({
+                    rel_fn = f"{rel_prefix}{f}"
+                    quoted_rel = urllib.parse.quote(rel_fn)
+                    entry = {
                         'id': next_id,
                         'name': clean_name(f),
-                        'filename': f"{c['folder']}/{f}",
+                        'filename': rel_fn,
                         'path': f"assets/{quoted_rel}",
                         'framing': 'world',
                         'crate': c['id'],
@@ -482,8 +534,15 @@ def scan_asset_list(force=False):
                         'crateIcon': c['icon'],
                         'collection': 'kabir',
                         'chapter': crate_count + 1,
-                        'scene': clean_name(f)
-                    })
+                        'scene': clean_name(f),
+                        'compiled': False,
+                    }
+                    bundle_info = find_compiled_bundle(assets_dir, c['id'], f)
+                    if bundle_info:
+                        entry.update(bundle_info)
+                        if bundle_info.get('defaultFraming'):
+                            entry['framing'] = bundle_info['defaultFraming']
+                    asset_list.append(entry)
                     crate_count += 1
         else:
             for f in files:
@@ -495,18 +554,26 @@ def scan_asset_list(force=False):
                 else:
                     framing = 'world'
                 next_id = len(asset_list)
-                quoted_rel = urllib.parse.quote(f"{c['folder']}/{f}")
-                asset_list.append({
+                rel_fn = f"{rel_prefix}{f}"
+                quoted_rel = urllib.parse.quote(rel_fn)
+                entry = {
                     'id': next_id,
                     'name': clean_name(f),
-                    'filename': f"{c['folder']}/{f}",
+                    'filename': rel_fn,
                     'path': f"assets/{quoted_rel}",
                     'framing': framing,
                     'crate': c['id'],
                     'crateName': c['name'],
                     'crateIcon': c['icon'],
-                    'collection': 'main'
-                })
+                    'collection': 'main',
+                    'compiled': False,
+                }
+                bundle_info = find_compiled_bundle(assets_dir, c['id'], f)
+                if bundle_info:
+                    entry.update(bundle_info)
+                    if bundle_info.get('defaultFraming'):
+                        entry['framing'] = bundle_info['defaultFraming']
+                asset_list.append(entry)
                 crate_count += 1
 
         crates_meta.append({
@@ -516,12 +583,21 @@ def scan_asset_list(force=False):
             'count': crate_count
         })
 
+    # If the current activeCrate has 0 assets (e.g. flat repo without Halloween subfolder), auto-select first populated crate
+    active_crate_id = ENGINE_STATE.get('activeCrate', 'halloween')
+    active_meta = next((cm for cm in crates_meta if cm['id'] == active_crate_id), None)
+    if (not active_meta or active_meta['count'] == 0) and asset_list:
+        first_pop = next((cm for cm in crates_meta if cm['count'] > 0), None)
+        if first_pop:
+            ENGINE_STATE['activeCrate'] = first_pop['id']
+
     _ASSET_CACHE['assets'] = asset_list
     _ASSET_CACHE['crates'] = crates_meta
     _ASSET_CACHE['last_scan'] = now
 
     # Only rewrite static manifest fallback when the asset list actually changes
-    sig = (len(asset_list), asset_list[0]['path'] if asset_list else '', asset_list[-1]['path'] if asset_list else '')
+    compiled_count = sum(1 for a in asset_list if a.get('compiled'))
+    sig = (len(asset_list), compiled_count, asset_list[0]['path'] if asset_list else '', asset_list[-1]['path'] if asset_list else '')
     if _ASSET_CACHE.get('last_manifest_sig') != sig:
         _ASSET_CACHE['last_manifest_sig'] = sig
         manifest_path = os.path.join(assets_dir, 'manifest.json')
@@ -669,6 +745,40 @@ class EngineHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(err_payload)
                 return
+
+        # HTTP 206 Partial Content byte-range support (needed by Chrome <video loop> & large binary bundles)
+        range_hdr = self.headers.get('Range')
+        if range_hdr and range_hdr.startswith('bytes='):
+            local_path = self.translate_path(self.path)
+            if os.path.isfile(local_path):
+                try:
+                    file_size = os.path.getsize(local_path)
+                    spec = range_hdr.replace('bytes=', '').split(',')[0].strip()
+                    start_s, end_s = spec.split('-', 1)
+                    start = int(start_s) if start_s else 0
+                    end = int(end_s) if end_s else file_size - 1
+                    end = min(end, file_size - 1)
+                    if 0 <= start <= end < file_size:
+                        length = end - start + 1
+                        ctype = self.guess_type(local_path)
+                        self.send_response(206)
+                        self.send_header('Content-Type', ctype)
+                        self.send_header('Accept-Ranges', 'bytes')
+                        self.send_header('Content-Range', f'bytes {start}-{end}/{file_size}')
+                        self.send_header('Content-Length', str(length))
+                        self.end_headers()
+                        with open(local_path, 'rb') as f:
+                            f.seek(start)
+                            remaining = length
+                            while remaining > 0:
+                                chunk = f.read(min(65536, remaining))
+                                if not chunk:
+                                    break
+                                self.wfile.write(chunk)
+                                remaining -= len(chunk)
+                        return
+                except Exception:
+                    pass
 
         return super().do_GET()
 
@@ -864,17 +974,23 @@ class EngineHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
 
     def guess_type(self, path):
-        # Enforce proper MIME types for ES module scripts and audio/json files
-        if path.endswith('.js'):
-            return 'text/javascript'
-        if path.endswith('.mjs'):
+        # Enforce proper MIME types for ES module scripts, shaders, video loops, and JSON files
+        if path.endswith('.js') or path.endswith('.mjs'):
             return 'text/javascript'
         if path.endswith('.json'):
             return 'application/json'
+        if path.endswith('.glsl') or path.endswith('.frag') or path.endswith('.vert'):
+            return 'text/plain; charset=utf-8'
         if path.endswith('.png'):
             return 'image/png'
         if path.endswith('.svg'):
             return 'image/svg+xml'
+        if path.endswith('.mp4'):
+            return 'video/mp4'
+        if path.endswith('.webm'):
+            return 'video/webm'
+        if path.endswith('.ktx2'):
+            return 'image/ktx2'
         return super().guess_type(path)
 
     def log_message(self, format, *args):

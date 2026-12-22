@@ -1,0 +1,100 @@
+{
+  "schemaVersion": "1.0",
+  "status": "verified",
+  "sourceFile": "assets/taj mahal.png",
+  "sourceSha256": "661e94e92bf87fe8d466858e51e51cf5f53cbf9bd5cd64a62295e1e0e72d0bdd",
+  "runtimeMode": "shader_archetype",
+  "archetype": "architectural_tunnel",
+  "badge": "VAULT TUNNEL",
+  "defaultFraming": "world",
+  "maps": {
+    "control": "control.png"
+  },
+  "vramEstimateBytes": 9785311,
+  "anatomy": {
+    "summary": "8-fold symmetric white veined marble Mughal cathedral vault converging into a glowing central circular oculus, edged with deep cobalt blue scalloped ribs, gold-leaf filigree, and transparent outer arch cutouts.",
+    "symmetryFold": 8,
+    "vanishingPointUv": [
+      0.4973,
+      0.5008
+    ],
+    "transparentOuterCutouts": true
+  },
+  "params": {
+    "vanishingPoint": [
+      0.4973,
+      0.5008
+    ],
+    "tunnelZoomSpeed": 0.24,
+    "tunnelZoomAudioGain": 0.3,
+    "tunnelScaleSpan": 1.58,
+    "parallaxStrength": 0.065,
+    "baseRotationGain": 0.12,
+    "goldWaveFreq": 9.0,
+    "goldEmissiveGain": 1.25,
+    "cobaltEmissiveGain": 1.05,
+    "oculusBloomGain": 0.9,
+    "goldColor": [
+      1.0,
+      0.78,
+      0.26
+    ],
+    "cobaltColor": [
+      0.22,
+      0.58,
+      1.0
+    ],
+    "twistGain": 0.08
+  },
+  "variations": [
+    {
+      "id": 0,
+      "name": "Cathedral Dive",
+      "mode": "tunnel",
+      "desc": "Seamless infinite marble vault dive, beat-synced gold filigree waves & bass oculus bloom",
+      "tunnelZoomSpeed": 0.24,
+      "tunnelZoomAudioGain": 0.3,
+      "parallaxStrength": 0.065,
+      "baseRotationGain": 0.12,
+      "goldEmissiveGain": 1.25,
+      "cobaltEmissiveGain": 1.05,
+      "oculusBloomGain": 0.9,
+      "twistGain": 0.06
+    },
+    {
+      "id": 1,
+      "name": "Hyper-Vault Drop",
+      "mode": "hyper",
+      "desc": "High-speed cathedral plunge, kick-driven architectural torque & radiant gold rib surges",
+      "tunnelZoomSpeed": 0.55,
+      "tunnelZoomAudioGain": 0.55,
+      "parallaxStrength": 0.095,
+      "baseRotationGain": 0.32,
+      "goldEmissiveGain": 1.75,
+      "cobaltEmissiveGain": 1.45,
+      "oculusBloomGain": 1.25,
+      "twistGain": 0.2
+    },
+    {
+      "id": 2,
+      "name": "Sacred Breath",
+      "mode": "breath",
+      "desc": "Floating 3D depth parallax inside the dome with melodic cobalt shimmer & gentle gold breath",
+      "tunnelZoomSpeed": 0.0,
+      "tunnelZoomAudioGain": 0.08,
+      "parallaxStrength": 0.11,
+      "baseRotationGain": 0.06,
+      "goldEmissiveGain": 0.85,
+      "cobaltEmissiveGain": 1.25,
+      "oculusBloomGain": 0.75,
+      "twistGain": 0.04
+    },
+    {
+      "id": 3,
+      "name": "Classic 3D Ripple",
+      "mode": "legacy",
+      "desc": "Original universal 3D mesh wave displacement fallback",
+      "useLegacyFallback": true
+    }
+  ]
+}

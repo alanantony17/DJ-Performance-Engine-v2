@@ -1,299 +1,447 @@
 [
   {
     "id": 0,
-    "name": "CDs",
-    "filename": "CDs.jpg",
-    "path": "assets/CDs.jpg",
-    "framing": "totem",
-    "collection": "main"
-  },
-  {
-    "id": 1,
-    "name": "Jalebi",
-    "filename": "Jalebi.png",
-    "path": "assets/Jalebi.png",
-    "framing": "totem",
-    "collection": "main"
-  },
-  {
-    "id": 2,
     "name": "Aasa Kooda",
     "filename": "aasa kooda.jpg",
     "path": "assets/aasa%20kooda.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 3,
+    "id": 1,
     "name": "Aerogel",
     "filename": "aerogel.jpg",
     "path": "assets/aerogel.jpg",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 4,
+    "id": 2,
     "name": "Amul Girl",
     "filename": "amul.png",
     "path": "assets/amul.png",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 5,
+    "id": 3,
     "name": "Art1",
     "filename": "art1.png",
     "path": "assets/art1.png",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 6,
+    "id": 4,
     "name": "Art2",
     "filename": "art2.png",
     "path": "assets/art2.png",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 7,
+    "id": 5,
     "name": "Art3",
     "filename": "art3.png",
     "path": "assets/art3.png",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 8,
+    "id": 6,
     "name": "Art4",
     "filename": "art4.png",
     "path": "assets/art4.png",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 9,
+    "id": 7,
     "name": "Beach & Water",
     "filename": "beach and water.jpg",
     "path": "assets/beach%20and%20water.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 10,
+    "id": 8,
     "name": "Beauty",
     "filename": "beauty.png",
     "path": "assets/beauty.png",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 11,
+    "id": 9,
     "name": "Beyblade",
     "filename": "beyblade.jpg",
     "path": "assets/beyblade.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 12,
+    "id": 10,
     "name": "Blackhole",
     "filename": "blackhole.png",
     "path": "assets/blackhole.png",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 13,
+    "id": 11,
     "name": "Blue Night",
     "filename": "blue night.jpg",
     "path": "assets/blue%20night.jpg",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 14,
+    "id": 12,
     "name": "Blue Oilspill",
     "filename": "blue oilspill.jpg",
     "path": "assets/blue%20oilspill.jpg",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 15,
+    "id": 13,
     "name": "Blue Optic",
     "filename": "blue optic.jpg",
     "path": "assets/blue%20optic.jpg",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 16,
+    "id": 14,
     "name": "Blue Rangoli",
     "filename": "blue rangoli.jpg",
     "path": "assets/blue%20rangoli.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 17,
+    "id": 15,
     "name": "Camlin",
     "filename": "camlin.jpg",
     "path": "assets/camlin.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 18,
+    "id": 16,
     "name": "Candy Rangoli",
     "filename": "candy rangoli.jpg",
     "path": "assets/candy%20rangoli.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 19,
+    "id": 17,
     "name": "Carbon Ink",
     "filename": "carbon ink.jpg",
     "path": "assets/carbon%20ink.jpg",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 20,
+    "id": 18,
+    "name": "CDs",
+    "filename": "CDs.jpg",
+    "path": "assets/CDs.jpg",
+    "framing": "totem",
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
+  },
+  {
+    "id": 19,
     "name": "Chalk",
     "filename": "chalk.jpg",
     "path": "assets/chalk.jpg",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 21,
+    "id": 20,
     "name": "Choli Ke Peeche",
     "filename": "choli ke peeche.jpg",
     "path": "assets/choli%20ke%20peeche.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 22,
+    "id": 21,
     "name": "Comics",
     "filename": "comics.png",
     "path": "assets/comics.png",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 23,
+    "id": 22,
     "name": "Cosmic Oval",
     "filename": "cosmic oval.jpg",
     "path": "assets/cosmic%20oval.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 24,
+    "id": 23,
     "name": "Crystaline Structures",
     "filename": "crystaline structures.jpg",
     "path": "assets/crystaline%20structures.jpg",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 25,
+    "id": 24,
     "name": "Dabba",
     "filename": "dabba.jpg",
     "path": "assets/dabba.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 26,
+    "id": 25,
     "name": "Diwali Street Art",
     "filename": "diwali street art.jpg",
     "path": "assets/diwali%20street%20art.jpg",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 27,
+    "id": 26,
     "name": "Diya 2",
     "filename": "diya 2.png",
     "path": "assets/diya%202.png",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 28,
+    "id": 27,
     "name": "Diya",
     "filename": "diya.png",
     "path": "assets/diya.png",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 29,
+    "id": 28,
     "name": "Ferro Fluid",
     "filename": "ferro fluid.png",
     "path": "assets/ferro%20fluid.png",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 30,
+    "id": 29,
     "name": "Fire",
     "filename": "fire.jpg",
     "path": "assets/fire.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 31,
+    "id": 30,
     "name": "Fluid Ink",
     "filename": "fluid ink.jpg",
     "path": "assets/fluid%20ink.jpg",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 32,
+    "id": 31,
     "name": "Fractal Network",
     "filename": "fractal network.png",
     "path": "assets/fractal%20network.png",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 33,
+    "id": 32,
     "name": "Genda Phool",
     "filename": "genda phool.jpg",
     "path": "assets/genda%20phool.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 34,
+    "id": 33,
     "name": "God In You",
     "filename": "god in you.jpg",
     "path": "assets/god%20in%20you.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 35,
+    "id": 34,
     "name": "Gypsum",
     "filename": "gypsum.jpg",
     "path": "assets/gypsum.jpg",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
-    "id": 36,
+    "id": 35,
     "name": "Ice",
     "filename": "ice.png",
     "path": "assets/ice.png",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
+  },
+  {
+    "id": 36,
+    "name": "Jalebi",
+    "filename": "Jalebi.png",
+    "path": "assets/Jalebi.png",
+    "framing": "totem",
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 37,
@@ -301,7 +449,11 @@
     "filename": "kites.jpg",
     "path": "assets/kites.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 38,
@@ -309,7 +461,11 @@
     "filename": "lady.png",
     "path": "assets/lady.png",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 39,
@@ -317,7 +473,11 @@
     "filename": "magma.jpg",
     "path": "assets/magma.jpg",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 40,
@@ -325,7 +485,11 @@
     "filename": "mandala.jpg",
     "path": "assets/mandala.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 41,
@@ -333,7 +497,11 @@
     "filename": "molten grays.jpg",
     "path": "assets/molten%20grays.jpg",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 42,
@@ -341,7 +509,11 @@
     "filename": "oil honeycomb.jpg",
     "path": "assets/oil%20honeycomb.jpg",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 43,
@@ -349,7 +521,11 @@
     "filename": "paper.png",
     "path": "assets/paper.png",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 44,
@@ -357,7 +533,11 @@
     "filename": "peacock.png",
     "path": "assets/peacock.png",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 45,
@@ -365,7 +545,11 @@
     "filename": "physics fire.jpg",
     "path": "assets/physics%20fire.jpg",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 46,
@@ -373,7 +557,11 @@
     "filename": "rainbow rangoli.jpg",
     "path": "assets/rainbow%20rangoli.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 47,
@@ -381,7 +569,11 @@
     "filename": "rangoli 1.png",
     "path": "assets/rangoli%201.png",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 48,
@@ -389,7 +581,11 @@
     "filename": "rangoli 2.png",
     "path": "assets/rangoli%202.png",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 49,
@@ -397,7 +593,11 @@
     "filename": "rangoli 3.png",
     "path": "assets/rangoli%203.png",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 50,
@@ -405,7 +605,11 @@
     "filename": "red eye.png",
     "path": "assets/red%20eye.png",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 51,
@@ -413,7 +617,11 @@
     "filename": "ribbon whistle.jpg",
     "path": "assets/ribbon%20whistle.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 52,
@@ -421,7 +629,11 @@
     "filename": "skyline.png",
     "path": "assets/skyline.png",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 53,
@@ -429,7 +641,11 @@
     "filename": "slate.jpg",
     "path": "assets/slate.jpg",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 54,
@@ -437,7 +653,11 @@
     "filename": "slime.png",
     "path": "assets/slime.png",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 55,
@@ -445,7 +665,11 @@
     "filename": "spacey.png",
     "path": "assets/spacey.png",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 56,
@@ -453,7 +677,11 @@
     "filename": "stickers.jpg",
     "path": "assets/stickers.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 57,
@@ -461,7 +689,11 @@
     "filename": "supernova.png",
     "path": "assets/supernova.png",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 58,
@@ -469,7 +701,16 @@
     "filename": "taj mahal.png",
     "path": "assets/taj%20mahal.png",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": true,
+    "bundleUrl": "assets/_compiled/taj-mahal/manifest.json",
+    "runtimeMode": "shader_archetype",
+    "archetype": "architectural_tunnel",
+    "badge": "VAULT TUNNEL",
+    "defaultFraming": "world"
   },
   {
     "id": 59,
@@ -477,7 +718,11 @@
     "filename": "truck art.png",
     "path": "assets/truck%20art.png",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 60,
@@ -485,7 +730,11 @@
     "filename": "tubes.png",
     "path": "assets/tubes.png",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 61,
@@ -493,7 +742,11 @@
     "filename": "turban.jpg",
     "path": "assets/turban.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 62,
@@ -501,7 +754,11 @@
     "filename": "vintage reel.jpg",
     "path": "assets/vintage%20reel.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 63,
@@ -509,7 +766,11 @@
     "filename": "virus crystals.png",
     "path": "assets/virus%20crystals.png",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 64,
@@ -517,7 +778,11 @@
     "filename": "water.jpg",
     "path": "assets/water.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 65,
@@ -525,7 +790,11 @@
     "filename": "wheel.png",
     "path": "assets/wheel.png",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 66,
@@ -533,7 +802,11 @@
     "filename": "white virus.jpg",
     "path": "assets/white%20virus.jpg",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 67,
@@ -541,7 +814,11 @@
     "filename": "woven fabric.jpg",
     "path": "assets/woven%20fabric.jpg",
     "framing": "world",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 68,
@@ -549,7 +826,11 @@
     "filename": "x ray rangoli.jpg",
     "path": "assets/x%20ray%20rangoli.jpg",
     "framing": "totem",
-    "collection": "main"
+    "crate": "master",
+    "crateName": "Master Vault",
+    "crateIcon": "📁",
+    "collection": "main",
+    "compiled": false
   },
   {
     "id": 69,
@@ -557,9 +838,13 @@
     "filename": "Kabir's universe/kabir - early morning.jpg",
     "path": "assets/Kabir%27s%20universe/kabir%20-%20early%20morning.jpg",
     "framing": "world",
+    "crate": "kabir",
+    "crateName": "Kabir's Universe",
+    "crateIcon": "📖",
     "collection": "kabir",
     "chapter": 1,
-    "scene": "Early Morning"
+    "scene": "Early Morning",
+    "compiled": false
   },
   {
     "id": 70,
@@ -567,9 +852,13 @@
     "filename": "Kabir's universe/kabir - balcony.jpg",
     "path": "assets/Kabir%27s%20universe/kabir%20-%20balcony.jpg",
     "framing": "world",
+    "crate": "kabir",
+    "crateName": "Kabir's Universe",
+    "crateIcon": "📖",
     "collection": "kabir",
     "chapter": 2,
-    "scene": "Balcony"
+    "scene": "Balcony",
+    "compiled": false
   },
   {
     "id": 71,
@@ -577,9 +866,13 @@
     "filename": "Kabir's universe/kabir - kitchen.jpg",
     "path": "assets/Kabir%27s%20universe/kabir%20-%20kitchen.jpg",
     "framing": "world",
+    "crate": "kabir",
+    "crateName": "Kabir's Universe",
+    "crateIcon": "📖",
     "collection": "kabir",
     "chapter": 3,
-    "scene": "Kitchen"
+    "scene": "Kitchen",
+    "compiled": false
   },
   {
     "id": 72,
@@ -587,9 +880,13 @@
     "filename": "Kabir's universe/kabir - pooja.jpg",
     "path": "assets/Kabir%27s%20universe/kabir%20-%20pooja.jpg",
     "framing": "world",
+    "crate": "kabir",
+    "crateName": "Kabir's Universe",
+    "crateIcon": "📖",
     "collection": "kabir",
     "chapter": 4,
-    "scene": "Pooja"
+    "scene": "Pooja",
+    "compiled": false
   },
   {
     "id": 73,
@@ -597,9 +894,13 @@
     "filename": "Kabir's universe/kabir - shopping.jpg",
     "path": "assets/Kabir%27s%20universe/kabir%20-%20shopping.jpg",
     "framing": "world",
+    "crate": "kabir",
+    "crateName": "Kabir's Universe",
+    "crateIcon": "📖",
     "collection": "kabir",
     "chapter": 5,
-    "scene": "Shopping"
+    "scene": "Shopping",
+    "compiled": false
   },
   {
     "id": 74,
@@ -607,9 +908,13 @@
     "filename": "Kabir's universe/aisha - getting ready.jpg",
     "path": "assets/Kabir%27s%20universe/aisha%20-%20getting%20ready.jpg",
     "framing": "world",
+    "crate": "kabir",
+    "crateName": "Kabir's Universe",
+    "crateIcon": "📖",
     "collection": "kabir",
     "chapter": 6,
-    "scene": "Aisha - Getting Ready"
+    "scene": "Aisha - Getting Ready",
+    "compiled": false
   },
   {
     "id": 75,
@@ -617,9 +922,13 @@
     "filename": "Kabir's universe/kabir - rangoli making.jpg",
     "path": "assets/Kabir%27s%20universe/kabir%20-%20rangoli%20making.jpg",
     "framing": "world",
+    "crate": "kabir",
+    "crateName": "Kabir's Universe",
+    "crateIcon": "📖",
     "collection": "kabir",
     "chapter": 7,
-    "scene": "Rangoli Making"
+    "scene": "Rangoli Making",
+    "compiled": false
   },
   {
     "id": 76,
@@ -627,9 +936,13 @@
     "filename": "Kabir's universe/kabir - outdoors.jpg",
     "path": "assets/Kabir%27s%20universe/kabir%20-%20outdoors.jpg",
     "framing": "world",
+    "crate": "kabir",
+    "crateName": "Kabir's Universe",
+    "crateIcon": "📖",
     "collection": "kabir",
     "chapter": 8,
-    "scene": "Outdoors"
+    "scene": "Outdoors",
+    "compiled": false
   },
   {
     "id": 77,
@@ -637,9 +950,13 @@
     "filename": "Kabir's universe/kabir - with the case.jpg",
     "path": "assets/Kabir%27s%20universe/kabir%20-%20with%20the%20case.jpg",
     "framing": "world",
+    "crate": "kabir",
+    "crateName": "Kabir's Universe",
+    "crateIcon": "📖",
     "collection": "kabir",
     "chapter": 9,
-    "scene": "With The Case"
+    "scene": "With The Case",
+    "compiled": false
   },
   {
     "id": 78,
@@ -647,9 +964,13 @@
     "filename": "Kabir's universe/kabir - technician.jpg",
     "path": "assets/Kabir%27s%20universe/kabir%20-%20technician.jpg",
     "framing": "world",
+    "crate": "kabir",
+    "crateName": "Kabir's Universe",
+    "crateIcon": "📖",
     "collection": "kabir",
     "chapter": 10,
-    "scene": "Technician"
+    "scene": "Technician",
+    "compiled": false
   },
   {
     "id": 79,
@@ -657,9 +978,13 @@
     "filename": "Kabir's universe/kabir - light setup.jpg",
     "path": "assets/Kabir%27s%20universe/kabir%20-%20light%20setup.jpg",
     "framing": "world",
+    "crate": "kabir",
+    "crateName": "Kabir's Universe",
+    "crateIcon": "📖",
     "collection": "kabir",
     "chapter": 11,
-    "scene": "Light Setup"
+    "scene": "Light Setup",
+    "compiled": false
   },
   {
     "id": 80,
@@ -667,9 +992,13 @@
     "filename": "Kabir's universe/kabir - performing.jpg",
     "path": "assets/Kabir%27s%20universe/kabir%20-%20performing.jpg",
     "framing": "world",
+    "crate": "kabir",
+    "crateName": "Kabir's Universe",
+    "crateIcon": "📖",
     "collection": "kabir",
     "chapter": 12,
-    "scene": "Performing"
+    "scene": "Performing",
+    "compiled": false
   },
   {
     "id": 81,
@@ -677,9 +1006,13 @@
     "filename": "Kabir's universe/kabir - clocking out.jpg",
     "path": "assets/Kabir%27s%20universe/kabir%20-%20clocking%20out.jpg",
     "framing": "world",
+    "crate": "kabir",
+    "crateName": "Kabir's Universe",
+    "crateIcon": "📖",
     "collection": "kabir",
     "chapter": 13,
-    "scene": "Clocking Out"
+    "scene": "Clocking Out",
+    "compiled": false
   },
   {
     "id": 82,
@@ -687,9 +1020,13 @@
     "filename": "Kabir's universe/kabir - playing cards.jpg",
     "path": "assets/Kabir%27s%20universe/kabir%20-%20playing%20cards.jpg",
     "framing": "world",
+    "crate": "kabir",
+    "crateName": "Kabir's Universe",
+    "crateIcon": "📖",
     "collection": "kabir",
     "chapter": 14,
-    "scene": "Playing Cards"
+    "scene": "Playing Cards",
+    "compiled": false
   },
   {
     "id": 83,
@@ -697,9 +1034,13 @@
     "filename": "Kabir's universe/kabir - morning after.jpg",
     "path": "assets/Kabir%27s%20universe/kabir%20-%20morning%20after.jpg",
     "framing": "world",
+    "crate": "kabir",
+    "crateName": "Kabir's Universe",
+    "crateIcon": "📖",
     "collection": "kabir",
     "chapter": 15,
-    "scene": "Morning After"
+    "scene": "Morning After",
+    "compiled": false
   },
   {
     "id": 84,
@@ -707,8 +1048,12 @@
     "filename": "Kabir's universe/Kabir - poster.jpg",
     "path": "assets/Kabir%27s%20universe/Kabir%20-%20poster.jpg",
     "framing": "world",
+    "crate": "kabir",
+    "crateName": "Kabir's Universe",
+    "crateIcon": "📖",
     "collection": "kabir",
     "chapter": 16,
-    "scene": "Kabir - The Poster"
+    "scene": "Kabir - The Poster",
+    "compiled": false
   }
 ]

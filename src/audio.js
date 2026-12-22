@@ -40,6 +40,7 @@ export class AudioEngine {
       kickIntervalMs: 468.75, // Dynamic inter-beat interval (ms)
       highLevel: 0.0,      // Continuous high frequency envelope
       highTrigger: false,
+      midLevel: 0.0,       // Continuous mid-range envelope (~300Hz - 1.5kHz, bins 5..17)
       bpm: 128.0,          // Dynamic detected BPM
       bpmConfidence: 0.0,  // Detection confidence (0.0 to 1.0)
       isBpmLocked: false,  // Stable tempo locked
@@ -605,8 +606,13 @@ export class AudioEngine {
     if (this.state.fft && this.state.fft.length >= 65) {
       const phraseWave = 0.5 + 0.5 * Math.sin((this._pulseBeatIndex + nextPhase) * Math.PI * 0.5);
       const melodyVal = (0.18 + 0.28 * kickEnv + 0.16 * phraseWave) * sensNorm;
+      const midVal = Math.min(1.0, (0.16 + 0.34 * kickEnv + 0.22 * phraseWave) * sensNorm);
+      this.state.midLevel = Math.max(hasLiveAudio ? (this.state.midLevel || 0) : 0, midVal);
       for (let i = 0; i <= 4; i++) {
         this.state.fft[i] = Math.max(hasLiveAudio ? this.state.fft[i] : 0, synthKickLevel);
+      }
+      for (let i = 5; i <= 17; i++) {
+        this.state.fft[i] = Math.max(hasLiveAudio ? this.state.fft[i] : 0, midVal);
       }
       for (let i = 11; i <= 35; i++) {
         this.state.fft[i] = Math.max(hasLiveAudio ? this.state.fft[i] : 0, melodyVal);
@@ -648,6 +654,7 @@ export class AudioEngine {
     if (!this.analyser || !this.isInitialized) {
       this.state.kickLevel *= 0.9;
       this.state.kickPunch *= 0.85;
+      this.state.midLevel *= 0.9;
       this.state.highLevel *= 0.9;
       this.state.dropIntensity *= 0.95;
       this.state.kickTrigger = false;
@@ -840,6 +847,19 @@ export class AudioEngine {
     // 2. Drop multiplier: drops get up to +100% additional punch
     const dropMultiplier = 1.0 + (this.state.dropIntensity * 1.0);
     this.state.kickPunch = Math.min(1.6, contrastCurve * dropMultiplier * (sensitivityMultiplier * 0.75));
+
+    // 1b. Mid Band Analysis (Snare body / Synths / Harmonics, bins 5 to 17)
+    let midEnergy = 0;
+    const midEnd = Math.min(17, binCount - 1);
+    for (let i = 5; i <= midEnd; i++) {
+      midEnergy += this.state.fft[i];
+    }
+    midEnergy = midEnergy / Math.max(1, (midEnd - 5 + 1));
+    if (midEnergy > this.state.midLevel) {
+      this.state.midLevel = Math.min(1.0, midEnergy);
+    } else {
+      this.state.midLevel *= 0.88;
+    }
 
     // 2. High Band Analysis (Claps & Hats, bins 18 to 65)
     const clapCfg = CONFIG.audio.clap;

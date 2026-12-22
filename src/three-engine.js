@@ -15,6 +15,9 @@
  */
 
 import { CONFIG } from './config.js';
+import { createSharedVjUniforms } from './vj-shell.js';
+import { createArchetypeMaterialPool, applyManifestToUniforms } from './vj-archetypes.js';
+import { AssetBundleCache, estimateTextureVramBytes } from './bundle-cache.js';
 
 export const FRAMING_MODES = [
   { id: 0, key: 'world', name: 'World-Field', badge: 'WORLD FIELD', desc: '16:9 Screen Fill + UV Flow (seamless mirrored repeat)' },
@@ -26,9 +29,17 @@ export class ThreeDisplacementEngine {
   constructor(canvas, options = {}) {
     this.canvas = canvas;
     this.currentTexture = null;
-    this.textureCache = new Map(); // Bounded LRU GPU Texture Cache (disposes evicted textures)
     this.maxCachedTextures = CONFIG.performance?.maxCachedTextures || 8;
     this.maxTextureSize = CONFIG.performance?.maxTextureSize || 2048;
+    this.bundleCache = new AssetBundleCache({
+      maxVramBytes: (CONFIG.performance?.maxVramMB || 256) * 1024 * 1024,
+      maxEntries: this.maxCachedTextures,
+    });
+    // Backward-compatible alias for telemetry (HUD / heartbeat / remote)
+    this.textureCache = this.bundleCache.entries;
+    this.activeBundle = null;
+    this.activeArchetype = 'legacy';
+    this.archetypePool = null;
     this._inFlightLoads = new Set();
     this._preloadToken = 0;
     this._preloadTimer = null;
@@ -38,19 +49,22 @@ export class ThreeDisplacementEngine {
     this.currentAssetSource = null;
     this.currentAssetName = 'Artwork';
     this.currentAssetHintFraming = null;
+    this.currentAssetMeta = null;
     this._paletteCanvas = null;
     this._paletteCtx = null;
 
     this.rotSpeed = 0.005;
     this.rotationAngle = 0.0;
     this.surgeVelocity = 0.0;
+    this.beatTime = 0.0;
+    this._wasPadSlam = false;
     this.lastTime = performance.now();
 
     // Framing Paradigm Mode (World-Field vs. Radial Portal vs. Classic)
     this.framingMode = 0;
     this.framingManualOverride = false;
 
-    // Active 3D Motion Preset Index
+    // Active 3D Motion Preset / Per-Asset Variation Index (Pad 5)
     this.currentPresetIndex = 0;
 
     // Seamless Hue Flow State (Toggled via Pad 2 / Key 2)
@@ -165,13 +179,16 @@ export class ThreeDisplacementEngine {
     // 3. FLUID SILHOUETTE CORONA & OBSIDIAN VOID FEEDBACK PIPELINE
     this.initFeedbackPipeline(width, height);
 
+    // 4. PRE-WARM ALL ARCHETYPE SHADER PROGRAMS ONCE AT BOOT (0.0ms live switch cost)
+    this.prewarmArchetypes();
+
     // Initial asset load & drag-and-drop
     if (!options.skipDefaultTexture) {
       this.initDefaultTexture();
     }
     this.initDragAndDrop();
 
-    console.log('[ThreeEngine] Harmonized Totem & Obsidian Void Silhouette Corona Engine initialized.');
+    console.log('[ThreeEngine] Context-Aware Procedural VJ Engine v2 initialized (0ms Archetype Pool ready).');
   }
 
   initContextLossHandlers() {
@@ -269,364 +286,49 @@ export class ThreeDisplacementEngine {
     this.scene.add(this.starParticles);
   }
 
-  // --- 2. Sacred Totem Material Setup ---
+  // --- 2. Context-Aware Engine Shader Shell & Pre-Compiled Archetype Pool ---
   initMaterial() {
-    this.uniforms = {
-      uTexture: { value: null },
-      uTime: { value: 0.0 },
-      uBeatPhase: { value: 0.0 },
-      uMelody: { value: 0.0 },
-      uBass: { value: 0.0 },
-      uAmp: { value: 1.0 },
-      uSpread: { value: 2.5 },
-      uDrop: { value: 0.0 },
-      uPreset: { value: 0 },
-      uHue: { value: 0.0 },
-      uMid: { value: 0.0 },
-      uPadSlam: { value: 0.0 },
-      uMasterBlackout: { value: 0.0 },
-      uBuildupActive: { value: 0.0 },
-      uStrobePulse: { value: 1.0 },
-      uSlicer: { value: 0.0 },
-      uSlicerStyle: { value: 0 },
-      uSlicerAngle: { value: 0.785398 },
-      uSlicerDensity: { value: 16.0 },
-      uNegative: { value: 0.0 },
-      uBlinder: { value: 0.0 },
-      uGlitch: { value: 0.0 },
-      uRiserType: { value: 0 },
-      uRiserProgress: { value: 0.0 },
-      uKickRings: {
-        value: [
-          new THREE.Vector3(0, 0, 0.75),
-          new THREE.Vector3(0, 0, 0.75),
-          new THREE.Vector3(0, 0, 0.75),
-          new THREE.Vector3(0, 0, 0.75),
-        ],
-      },
-      uSnareRings: {
-        value: [
-          new THREE.Vector3(4.2, 0, 0.60),
-          new THREE.Vector3(4.2, 0, 0.60),
-        ],
-      },
-      uFramingMode: { value: 0 },
-      uMeshAspect: { value: 16.0 / 9.0 },
-      uUvRotation: { value: 0.0 },
-    };
+    this.uniforms = createSharedVjUniforms(
+      this.bundleCache.neutralControlTex,
+      this.bundleCache.neutralFlowTex
+    );
+    this.archetypePool = createArchetypeMaterialPool(this.uniforms);
+    this.material = this.archetypePool.legacy;
+    this.activeArchetype = 'legacy';
+  }
 
-    const vertexShader = `
-      uniform vec3 uKickRings[4];
-      uniform vec3 uSnareRings[2];
-      uniform float uMelody;
-      uniform float uBeatPhase;
-      uniform float uTime;
-      uniform float uBass;
-      uniform float uAmp;
-      uniform float uSpread;
-      uniform float uDrop;
-      uniform int uPreset;
-
-      varying vec2 vUv;
-      varying float vZ;
-
-      void main() {
-        vUv = uv;
-        vec3 pos = position;
-
-        float r = length(pos.xy);
-        float rMod = r;
-
-        // Smooth subtle radial breathing on X/Y: gentle in verse, amplified in drop
-        if (r > 0.0001) {
-          vec2 dir = pos.xy / r;
-          float expandAmount = mix(0.012, 0.14, uDrop);
-          float expand = sin(uBeatPhase * 6.28318) * (uBass * expandAmount + uMelody * 0.025);
-          pos.xy += dir * expand;
-        }
-
-        // 1. Kick Shockwave Rings (Expanding outward on each kick drum strike)
-        float kickWave = 0.0;
-        for (int i = 0; i < 4; i++) {
-          if (uKickRings[i].y > 0.005) {
-            float rDist = abs(rMod - uKickRings[i].x);
-            float width = uKickRings[i].z;
-            if (rDist < width * 2.2) {
-              float wave = sin((uKickRings[i].x - rMod) / width * 3.14159);
-              float env = exp(-rDist * rDist / (width * width * 0.85));
-              kickWave += wave * env * uKickRings[i].y;
-            }
-          }
-        }
-
-        // 2. Snare Wave Rings (Rippling inward on each snare hit)
-        float snareWave = 0.0;
-        for (int i = 0; i < 2; i++) {
-          if (uSnareRings[i].y > 0.005) {
-            float rDist = abs(rMod - uSnareRings[i].x);
-            float width = uSnareRings[i].z;
-            if (rDist < width * 2.2) {
-              float wave = sin((rMod - uSnareRings[i].x) / width * 3.14159);
-              float env = exp(-rDist * rDist / (width * width * 0.85));
-              snareWave += wave * env * uSnareRings[i].y;
-            }
-          }
-        }
-
-        // 3. Melody Fluid Harmonics (Dancing to vocals, leads, and harmonic chords)
-        float melodyWave = 0.0;
-        float angle = (uMelody > 0.015 || uPreset == 2) ? atan(pos.y, pos.x) : 0.0;
-        if (uMelody > 0.015) {
-          float harm = sin(rMod * uSpread * 1.15 - uBeatPhase * 6.28318) * cos(angle * 4.0 + uTime * 0.85);
-          melodyWave = harm * uMelody * 0.44;
-        }
-
-        float z = 0.0;
-
-        // Apply according to active 3D motion preset
-        if (uPreset == 0) {
-          // PRESET 0: Beat-Synced Liquid Ripple (All instruments combined)
-          z = (kickWave * 0.95 + snareWave * 0.65 + melodyWave) * uAmp;
-        } else if (uPreset == 1) {
-          // PRESET 1: Kinetic Kick Shockwave (Pure focus on kick transient rings + center bounce)
-          float centerPunch = exp(-rMod * 1.6) * sin(uBeatPhase * 6.28318) * uBass * 0.7;
-          z = (kickWave * 1.35 + centerPunch) * uAmp;
-        } else if (uPreset == 2) {
-          // PRESET 2: Melody Harmonic Waves (Fluid standing ripples dancing to vocals & melody)
-          float standing = sin(rMod * uSpread - uBeatPhase * 6.28318) * cos(angle * 8.0);
-          z = (melodyWave * 1.35 + standing * (uMelody * 0.5 + 0.12)) * uAmp;
-        } else if (uPreset == 3) {
-          // PRESET 3: Snare & Kick Dual Interlock (Opposing drum waves colliding across the mandala)
-          z = (kickWave * 1.15 + snareWave * 1.15) * uAmp;
-        }
-
-        pos.z += z;
-        vZ = pos.z;
-
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+  prewarmArchetypes() {
+    if (!this.renderer || !this.mesh || !this.archetypePool) return;
+    const t0 = performance.now();
+    const prevMat = this.mesh.material;
+    try {
+      for (const [key, mat] of Object.entries(this.archetypePool)) {
+        this.mesh.material = mat;
+        this.renderer.compile(this.scene, this.camera);
       }
-    `;
+      this.renderer.compile(this.feedbackScene, this.feedbackCamera);
+      console.log(`[ThreeEngine] Pre-compiled ${Object.keys(this.archetypePool).length} Pass-1 archetype kernels + Pass-2 optical bus in ${(performance.now() - t0).toFixed(1)}ms.`);
+    } catch (err) {
+      console.warn('[ThreeEngine] Pre-warm warning:', err);
+    } finally {
+      this.mesh.material = prevMat;
+    }
+  }
 
-    const fragmentShader = `
-      uniform sampler2D uTexture;
-      uniform float uTime;
-      uniform float uHue;
-      uniform float uBass;
-      uniform float uMid;
-      uniform float uDrop;
-      uniform float uPadSlam;
-      uniform float uMasterBlackout;
-      uniform float uBuildupActive;
-      uniform float uStrobePulse;
-      uniform float uSlicer;
-      uniform int uSlicerStyle;
-      uniform float uSlicerAngle;
-      uniform float uSlicerDensity;
-      uniform float uNegative;
-      uniform float uBlinder;
-      uniform float uGlitch;
-      uniform int uRiserType;
-      uniform float uRiserProgress;
-      uniform int uFramingMode;
-      uniform float uMeshAspect;
-      uniform float uUvRotation;
-
-      varying vec2 vUv;
-      varying float vZ;
-
-      vec3 rgb2hsv(vec3 c) {
-        vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
-        vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
-        vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
-        float d = q.x - min(q.w, q.y);
-        float e = 1.0e-10;
-        return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+  clearFeedbackTargets() {
+    if (!this.renderer || this.contextLost) return;
+    try {
+      const prevTarget = this.renderer.getRenderTarget();
+      if (this.renderTargetA) {
+        this.renderer.setRenderTarget(this.renderTargetA);
+        this.renderer.clear();
       }
-
-      vec3 hsv2rgb(vec3 c) {
-        vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
-        vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
-        return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+      if (this.renderTargetB) {
+        this.renderer.setRenderTarget(this.renderTargetB);
+        this.renderer.clear();
       }
-
-      void main() {
-        // 1. Master Blackout Gate (Pad 4 DROP SLAM or Buildup Pre-Drop Shut)
-        if (uPadSlam > 0.5 || uMasterBlackout > 0.5) {
-          gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
-          return;
-        }
-
-        vec2 uv = vUv;
-
-        // 2. In-Shader Glitch UV Displacement
-        if (uGlitch > 0.001) {
-          float slice = floor(uv.y * 32.0);
-          float hash = fract(sin(slice * 12.9898) * 43758.5453);
-          if (hash < uGlitch * 0.75) {
-            uv.x += (fract(hash * 43.12) - 0.5) * uGlitch * 0.16;
-          }
-        }
-
-        // 3. Aspect-Corrected Isotropic Coordinates
-        vec2 centeredUv = uv - 0.5;
-        vec2 isotropicUv = vec2(centeredUv.x * uMeshAspect, centeredUv.y);
-
-        // UV Rotation (Used in World-Field and Radial Portal modes to keep screen frame locked)
-        vec2 rotP = isotropicUv;
-        if (uFramingMode == 0 || uFramingMode == 1) {
-          float cRot = cos(uUvRotation);
-          float sRot = sin(uUvRotation);
-          rotP = vec2(cRot * isotropicUv.x - sRot * isotropicUv.y, sRot * isotropicUv.x + cRot * isotropicUv.y);
-        }
-
-        // SINGULARITY VOID (Riser 1): Centered Event Horizon Gravitational Pinch
-        if (uBuildupActive > 0.5 && uRiserType == 1) {
-          float pinch = 1.0 + pow(uRiserProgress, 2.4) * 2.2;
-          rotP *= pinch;
-        }
-
-        float uvScale = 1.0 + (uMid * 0.12);
-        vec2 finalUv = rotP * uvScale + 0.5;
-
-        // PRISM OVERDRIVE (Riser 2): Rhythmic RGB Channel Split
-        vec4 texColor;
-        if (uBuildupActive > 0.5 && uRiserType == 2) {
-          float chromOffset = pow(uRiserProgress, 1.4) * 0.045;
-          float rVal = texture2D(uTexture, finalUv + vec2(chromOffset, 0.0)).r;
-          float gVal = texture2D(uTexture, finalUv).g;
-          float bVal = texture2D(uTexture, finalUv - vec2(chromOffset, 0.0)).b;
-          float aVal = texture2D(uTexture, finalUv).a;
-          texColor = vec4(rVal, gVal, bVal, aVal);
-        } else {
-          texColor = texture2D(uTexture, finalUv);
-        }
-
-        // 100% PURE, AUTHENTIC ARTWORK COLORS (Zero harsh glare, zero sunbeams)
-        float shadeDepth = mix(0.10, 0.30, uDrop);
-        float waveShade = 1.0 + clamp(vZ * shadeDepth, -0.20, 0.20);
-        vec3 col = texColor.rgb * waveShade;
-
-        // Sub-bass warm punch on kicks
-        float bassGlow = mix(0.02, 0.14, uDrop);
-        col += texColor.rgb * (uBass * bassGlow);
-
-        // Color Hue shift from AKAI Knob 2
-        if (uHue > 0.001) {
-          vec3 hsv = rgb2hsv(col);
-          hsv.x = fract(hsv.x + uHue);
-          col = hsv2rgb(hsv);
-        }
-
-        // 4 WORLD-CLASS CONCERT RISER ARCHETYPE COLOR TRAJECTORIES
-        if (uBuildupActive > 0.5) {
-          if (uRiserType == 0) {
-            // 0. HYPERDRIVE WARP: Electric cyan-white laser burn & high-energy saturation
-            vec3 hyperCyan = vec3(0.65, 0.92, 1.15);
-            col = mix(col, col * hyperCyan * 1.35, clamp(pow(uRiserProgress, 1.2) * 0.85, 0.0, 1.0));
-          } else if (uRiserType == 1) {
-            // 1. SINGULARITY VOID: Progressive Desaturation -> Arctic Silver/Cobalt -> Pure Obsidian Horizon
-            float gray = dot(col, vec3(0.299, 0.587, 0.114));
-            vec3 cobaltTint = vec3(gray * 0.60, gray * 0.75, gray * 1.15);
-            col = mix(col, cobaltTint, clamp(uRiserProgress * 1.25, 0.0, 1.0));
-            if (uRiserProgress > 0.90) {
-              col *= (1.0 - smoothstep(0.90, 0.99, uRiserProgress));
-            }
-          } else if (uRiserType == 2) {
-            // 2. PRISM OVERDRIVE: Acid cyan & electric magenta CRT raster split
-            vec3 acidShift = mix(vec3(0.0, 1.0, 0.92), vec3(1.0, 0.15, 0.75), sin(vUv.y * 32.0 + uTime * 16.0) * 0.5 + 0.5);
-            col = mix(col, col * acidShift * 1.45, clamp(pow(uRiserProgress, 1.25) * 0.90, 0.0, 1.0));
-          } else if (uRiserType == 3) {
-            // 3. THERMAL SUPERNOVA: Molten Bronze/Amber -> Plasma Magenta -> Solar Incandescence
-            vec3 moltenAmber = vec3(1.0, 0.62, 0.20) * 1.6;
-            vec3 plasmaMagenta = vec3(1.0, 0.18, 0.78) * 2.1;
-            vec3 solarColor = mix(moltenAmber, plasmaMagenta, smoothstep(0.30, 0.80, uRiserProgress));
-            col += solarColor * pow(uRiserProgress, 1.35);
-          }
-        }
-
-        // PHYSICAL SLICER ENGINE (Pad 7)
-        if (uSlicer > 0.001) {
-          float mask = 1.0;
-          if (uSlicerStyle == 0) {
-            float s = sin(uSlicerAngle);
-            float c = cos(uSlicerAngle);
-            vec2 rotUv = vec2(c * centeredUv.x - s * centeredUv.y, s * centeredUv.x + c * centeredUv.y);
-            float slat = sin(rotUv.x * uSlicerDensity * 6.28318);
-            mask = smoothstep(-0.12, 0.12, slat);
-          } else if (uSlicerStyle == 1) {
-            float angle = atan(centeredUv.y, centeredUv.x) + uSlicerAngle;
-            float r = length(centeredUv);
-            float blades = max(4.0, floor(uSlicerDensity * 0.65));
-            float wedge = sin(angle * blades);
-            mask = smoothstep(-0.15, 0.15, wedge);
-            mask = mix(1.0, mask, smoothstep(0.04, 0.10, r));
-          } else if (uSlicerStyle == 2) {
-            float r = length(centeredUv);
-            float rings = sin(r * uSlicerDensity * 12.0 - uSlicerAngle * 2.5);
-            mask = smoothstep(-0.14, 0.14, rings);
-          } else if (uSlicerStyle == 3) {
-            float s = sin(uSlicerAngle * 0.5);
-            float c = cos(uSlicerAngle * 0.5);
-            vec2 rotUv = vec2(c * centeredUv.x - s * centeredUv.y, s * centeredUv.x + c * centeredUv.y);
-            float gridX = sin(rotUv.x * uSlicerDensity * 3.14159);
-            float gridY = sin(rotUv.y * uSlicerDensity * 3.14159);
-            float shard = gridX * gridY;
-            mask = smoothstep(-0.10, 0.10, shard);
-          }
-          col *= mix(1.0, mask, uSlicer);
-        }
-
-        // NEGATIVE INVERT (Pad 8)
-        if (uNegative > 0.5) {
-          col = vec3(1.0) - col;
-        }
-
-        // BLINDER OVEREXPOSURE & CLIMAX ARRIVAL
-        if (uBlinder > 0.001) {
-          if (uBuildupActive > 0.5 && uRiserType == 3) {
-            // Solar bloom climax: Blinding plasma magenta -> solar white burst
-            vec3 climaxColor = mix(vec3(1.0, 0.75, 0.40), vec3(1.0, 0.92, 1.0), uBlinder);
-            col = mix(col, climaxColor, clamp(uBlinder * 0.95, 0.0, 1.0));
-          } else if (uBuildupActive > 0.5 && uRiserType == 1) {
-            // Dark Implosion: Complete vanishing / absolute black silence, zero whiteout!
-            col *= 0.0;
-          } else if (uBuildupActive > 0.5 && uRiserType == 2) {
-            // Chromatic tear climax: Intense prism neon flash
-            col = mix(col, vec3(1.0), clamp(uBlinder * 0.75, 0.0, 1.0));
-          } else {
-            // Kinetic Blitz climax: 100% pure concert whiteout
-            col = mix(col, vec3(1.0), clamp(uBlinder, 0.0, 1.0));
-          }
-        }
-
-        // FRAMING ALPHA CALCULATION
-        float alpha = texColor.a;
-
-        if (uFramingMode == 1) {
-          // RADIAL PORTAL: Smooth circular fade turning square images into floating sacred totems
-          float rDist = length(isotropicUv);
-          float portalAlpha = 1.0 - smoothstep(0.40, 0.48, rDist);
-          alpha *= portalAlpha;
-        } else if (uFramingMode == 2) {
-          // CLASSIC TOTEM: Soft outer border feathering
-          float edgeDist = min(min(finalUv.x, 1.0 - finalUv.x), min(finalUv.y, 1.0 - finalUv.y));
-          float borderFeather = smoothstep(0.001, 0.035, edgeDist);
-          alpha *= borderFeather;
-        }
-        // In WORLD FIELD mode (uFramingMode == 0):
-        // alpha remains texColor.a with seamless MirroredRepeatWrapping edge-to-edge!
-
-        gl_FragColor = vec4(col, alpha);
-      }
-    `;
-
-    this.material = new THREE.ShaderMaterial({
-      vertexShader,
-      fragmentShader,
-      uniforms: this.uniforms,
-      side: THREE.DoubleSide,
-      transparent: true,
-    });
+      this.renderer.setRenderTarget(prevTarget);
+    } catch (_) {}
   }
 
   // --- 3. Fluid Silhouette Corona & Obsidian Void Feedback Pipeline ---
@@ -1249,50 +951,104 @@ export class ThreeDisplacementEngine {
     }
   }
 
-  // Bounded LRU GPU Texture Cache Management
+  // Byte-Budgeted GPU Bundle Cache Management (4 GB RTX 3050 Safe)
   touchCachedTexture(source) {
-    if (!this.textureCache.has(source)) return null;
-    const entry = this.textureCache.get(source);
-    this.textureCache.delete(source);
-    this.textureCache.set(source, entry);
-    return entry;
+    return this.bundleCache.touch(source);
   }
 
   cacheTexture(source, entry) {
-    if (this.textureCache.has(source)) {
-      const prev = this.textureCache.get(source);
-      if (prev && prev.texture && prev.texture !== entry.texture && prev.texture !== this.currentTexture) {
-        try { prev.texture.dispose(); } catch (_) {}
-      }
-      this.textureCache.delete(source);
-    }
-    this.textureCache.set(source, entry);
-
-    const limit = this.maxCachedTextures || 10;
-    if (this.textureCache.size > limit) {
-      for (const [key, val] of this.textureCache.entries()) {
-        if (this.textureCache.size <= limit) break;
-        if (key === this.currentAssetSource || (val && val.texture === this.currentTexture)) {
-          continue;
-        }
-        if (val && val.texture) {
-          try { val.texture.dispose(); } catch (_) {}
-        }
-        this.textureCache.delete(key);
-      }
-    }
+    this.bundleCache.set(source, entry, this.currentAssetSource, this.currentTexture);
   }
 
   clearTextureCache(keepCurrent = true) {
-    for (const [key, val] of this.textureCache.entries()) {
-      if (keepCurrent && (key === this.currentAssetSource || (val && val.texture === this.currentTexture))) {
-        continue;
-      }
-      if (val && val.texture) {
-        try { val.texture.dispose(); } catch (_) {}
-      }
-      this.textureCache.delete(key);
+    this.bundleCache.clear(
+      keepCurrent ? this.currentAssetSource : null,
+      keepCurrent ? this.currentTexture : null
+    );
+  }
+
+  _loadImageTexture(url, { mipmaps = true, mirrorWrap = true } = {}) {
+    return new Promise((resolve, reject) => {
+      const loader = new THREE.TextureLoader();
+      loader.load(
+        url,
+        (texture) => {
+          texture.image = this.downscaleImageIfNeeded(texture.image);
+          texture.wrapS = mirrorWrap ? THREE.MirroredRepeatWrapping : THREE.ClampToEdgeWrapping;
+          texture.wrapT = mirrorWrap ? THREE.MirroredRepeatWrapping : THREE.ClampToEdgeWrapping;
+          texture.generateMipmaps = mipmaps;
+          texture.minFilter = mipmaps ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+          texture.magFilter = THREE.LinearFilter;
+          texture.needsUpdate = true;
+          resolve(texture);
+        },
+        undefined,
+        (err) => reject(err)
+      );
+    });
+  }
+
+  _activateArchetypeForEntry(entry, variationIndex = 0) {
+    const manifest = entry?.manifest || null;
+    if (manifest && manifest.runtimeMode === 'shader_archetype') {
+      const res = applyManifestToUniforms(manifest, variationIndex, this.uniforms);
+      const targetKey = (res.archetypeKey && this.archetypePool[res.archetypeKey]) ? res.archetypeKey : 'legacy';
+      this.activeArchetype = targetKey;
+      this.activeBundle = entry;
+      this.material = this.archetypePool[targetKey];
+      if (this.mesh) this.mesh.material = this.material;
+
+      this.uniforms.uTexControl.value = entry.controlTexture || this.bundleCache.neutralControlTex;
+      this.uniforms.uHasControl.value = entry.controlTexture ? 1.0 : 0.0;
+      this.uniforms.uTexFlow.value = entry.flowTexture || this.bundleCache.neutralFlowTex;
+      this.uniforms.uHasFlow.value = entry.flowTexture ? 1.0 : 0.0;
+      this.uniforms.uVariation.value = variationIndex;
+      return res;
     }
+
+    // Legacy raw artwork path (100% identical to original engine)
+    this.activeArchetype = 'legacy';
+    this.activeBundle = null;
+    this.material = this.archetypePool.legacy;
+    if (this.mesh) this.mesh.material = this.material;
+    this.uniforms.uTexControl.value = this.bundleCache.neutralControlTex;
+    this.uniforms.uHasControl.value = 0.0;
+    this.uniforms.uTexFlow.value = this.bundleCache.neutralFlowTex;
+    this.uniforms.uHasFlow.value = 0.0;
+    this.uniforms.uMeshWaveScale.value = 1.0;
+    this.uniforms.uVariation.value = 0;
+    return { archetypeKey: 'legacy', activeVariation: null };
+  }
+
+  _applyLoadedEntry(entry, name, hintFraming) {
+    this.currentTexture = entry.texture;
+    this.uniforms.uTexture.value = entry.texture;
+    this.applyHarmonicPalette(entry.palette, name);
+
+    // Reset variation to 0 (Signature Context Motion) when switching into a compiled bundle
+    this.currentPresetIndex = 0;
+    this.uniforms.uPreset.value = 0;
+    const archInfo = this._activateArchetypeForEntry(entry, 0);
+
+    let chosenMode = entry.chosenMode;
+    const manifestFraming = entry.manifest?.defaultFraming;
+    if (manifestFraming === 'totem' || manifestFraming === 'portal') chosenMode = 1;
+    else if (manifestFraming === 'world') chosenMode = 0;
+    else if (manifestFraming === 'classic') chosenMode = 2;
+    else if (hintFraming === 'totem') chosenMode = 1;
+    else if (hintFraming === 'world') chosenMode = 0;
+
+    this.framingManualOverride = false;
+    this.setFramingMode(chosenMode);
+
+    const activeStyle = this.getActiveVariationInfo();
+    window.dispatchEvent(new CustomEvent('engine:styleChanged', {
+      detail: { index: this.currentPresetIndex, style: activeStyle, archetype: this.activeArchetype }
+    }));
+
+    const stats = this.bundleCache.getStats();
+    console.log(`[ThreeEngine] Active Asset: ${name} [${this.activeArchetype.toUpperCase()} / ${activeStyle.name}] [${this.getFramingMode().name}] (VRAM Cache: ${stats.vramUsedMB}/${stats.vramBudgetMB} MB, ${stats.count} items).`);
+    return archInfo;
   }
 
   initDefaultTexture() {
@@ -1300,33 +1056,89 @@ export class ThreeDisplacementEngine {
     const initialPath = defaultAsset ? defaultAsset.path : 'assets/wheel.png';
     const initialName = defaultAsset ? defaultAsset.name : 'Wheel';
     const initialFraming = defaultAsset ? defaultAsset.framing : 'totem';
-    this.loadTexture(initialPath, initialName, initialFraming);
+    this.loadTexture(initialPath, initialName, initialFraming, defaultAsset || null);
   }
 
-  loadTexture(source, name = 'Artwork', hintFraming = null) {
+  async _fetchAndBuildBundle(source, assetMeta, hintFraming) {
+    const bundleUrl = assetMeta.bundleUrl;
+    const baseDir = bundleUrl.slice(0, bundleUrl.lastIndexOf('/') + 1);
+
+    const manifestRes = await fetch(bundleUrl);
+    if (!manifestRes.ok) throw new Error(`Manifest HTTP ${manifestRes.status}`);
+    const manifest = await manifestRes.json();
+    if (!manifest || manifest.status !== 'verified') {
+      throw new Error('Bundle manifest not verified');
+    }
+
+    const maps = manifest.maps || {};
+    const albedoPromise = this._loadImageTexture(source, { mipmaps: true, mirrorWrap: true });
+    const controlPromise = maps.control
+      ? this._loadImageTexture(baseDir + maps.control, { mipmaps: false, mirrorWrap: true })
+      : Promise.resolve(null);
+    const flowPromise = maps.flow
+      ? this._loadImageTexture(baseDir + maps.flow, { mipmaps: false, mirrorWrap: true })
+      : Promise.resolve(null);
+
+    const [texture, controlTexture, flowTexture] = await Promise.all([albedoPromise, controlPromise, flowPromise]);
+    const palette = this.extractHarmonicPalette(texture.image);
+
+    let chosenMode = 0;
+    if (manifest.defaultFraming === 'totem' || manifest.defaultFraming === 'portal') chosenMode = 1;
+    else if (manifest.defaultFraming === 'world') chosenMode = 0;
+    else if (hintFraming === 'totem') chosenMode = 1;
+    else if (hintFraming === 'world') chosenMode = 0;
+    else chosenMode = palette.isCornerVoid ? 1 : 0;
+
+    const vramBytes = estimateTextureVramBytes(texture)
+      + estimateTextureVramBytes(controlTexture)
+      + estimateTextureVramBytes(flowTexture);
+
+    return {
+      texture,
+      controlTexture,
+      flowTexture,
+      manifest,
+      palette,
+      chosenMode,
+      vramBytes,
+      isCompiledBundle: true,
+    };
+  }
+
+  loadTexture(source, name = 'Artwork', hintFraming = null, assetMeta = null) {
     this.currentAssetSource = source;
     this.currentAssetName = name;
     this.currentAssetHintFraming = hintFraming;
+    this.currentAssetMeta = assetMeta;
 
-    // 1. Instant 0ms LRU Texture Cache Hit
+    // 1. Instant 0.0ms Byte-Budgeted Bundle/Texture Cache Hit
     const cached = this.touchCachedTexture(source);
     if (cached) {
-      this.currentTexture = cached.texture;
-      this.uniforms.uTexture.value = cached.texture;
-      this.applyHarmonicPalette(cached.palette, name);
-
-      let chosenMode = cached.chosenMode;
-      if (hintFraming === 'totem') {
-        chosenMode = 1;
-      } else if (hintFraming === 'world') {
-        chosenMode = 0;
-      }
-      this.framingManualOverride = false;
-      this.setFramingMode(chosenMode);
+      this._applyLoadedEntry(cached, name, hintFraming);
       return;
     }
 
-    // 2. First-Time Load & Bounded GPU Cache Registration
+    // 2. Compiled Context-Aware Bundle Path (with automatic legacy fallback on any error!)
+    if (assetMeta && assetMeta.compiled && assetMeta.bundleUrl && !source.startsWith('data:')) {
+      this._inFlightLoads.add(source);
+      this._fetchAndBuildBundle(source, assetMeta, hintFraming)
+        .then((entry) => {
+          this._inFlightLoads.delete(source);
+          this.cacheTexture(source, entry);
+          if (this.currentAssetSource === source) {
+            this._applyLoadedEntry(entry, name, hintFraming);
+          }
+        })
+        .catch((err) => {
+          this._inFlightLoads.delete(source);
+          console.warn(`[ThreeEngine] Compiled bundle fallback -> raw legacy for ${name}:`, err.message || err);
+          // Safe silent fallback to legacy texture loader (zero crash, zero black screen)
+          this.loadTexture(source, name, hintFraming, null);
+        });
+      return;
+    }
+
+    // 3. Raw Legacy Artwork Load Path
     this._inFlightLoads.add(source);
     const loader = new THREE.TextureLoader();
     loader.load(
@@ -1342,29 +1154,28 @@ export class ThreeDisplacementEngine {
         texture.magFilter = THREE.LinearFilter;
         texture.needsUpdate = true;
 
-        // Native framing lock: circular assets ALWAYS load in Radial Portal (mode 1), square assets ALWAYS in World-Field (mode 0)
-        let chosenMode = 0; // World-Field
-        if (hintFraming === 'totem') {
-          chosenMode = 1; // Radial Portal
-        } else if (hintFraming === 'world') {
-          chosenMode = 0; // World-Field
-        } else {
-          chosenMode = palette.isCornerVoid ? 1 : 0;
-        }
+        let chosenMode = 0;
+        if (hintFraming === 'totem') chosenMode = 1;
+        else if (hintFraming === 'world') chosenMode = 0;
+        else chosenMode = palette.isCornerVoid ? 1 : 0;
 
-        // Do not cache massive base64 drag-and-drop data URLs in the persistent map
+        const entry = {
+          texture,
+          controlTexture: null,
+          flowTexture: null,
+          manifest: null,
+          palette,
+          chosenMode,
+          vramBytes: estimateTextureVramBytes(texture),
+          isCompiledBundle: false,
+        };
+
         if (!source.startsWith('data:')) {
-          this.cacheTexture(source, { texture, palette, chosenMode });
+          this.cacheTexture(source, entry);
         }
 
-        // Only apply to live screen if this is still the requested active asset
         if (this.currentAssetSource === source) {
-          this.currentTexture = texture;
-          this.uniforms.uTexture.value = texture;
-          this.applyHarmonicPalette(palette, name);
-          this.framingManualOverride = false;
-          this.setFramingMode(chosenMode);
-          console.log(`[ThreeEngine] Ingested Artwork: ${name} [${this.getFramingMode().name}] (LRU Cache: ${this.textureCache.size}/${this.maxCachedTextures}).`);
+          this._applyLoadedEntry(entry, name, hintFraming);
         }
       },
       undefined,
@@ -1375,11 +1186,10 @@ export class ThreeDisplacementEngine {
     );
   }
 
-  // Smart Neighbor-Only Pre-caching (keeps next/prev & cued assets warm without flooding VRAM)
+  // Smart Neighbor-Only Pre-caching (keeps next/prev & cued assets warm within 256 MB VRAM cap)
   preloadCrateAssets(assets, centerAssetId = null, cuedAssetId = null) {
     if (!assets || !Array.isArray(assets) || assets.length === 0) return;
 
-    // Cancel any running preload chain immediately
     const token = ++this._preloadToken;
     if (this._preloadTimer) {
       clearTimeout(this._preloadTimer);
@@ -1390,7 +1200,6 @@ export class ThreeDisplacementEngine {
     let centerPos = assets.findIndex(a => a && a.id === activeId);
     if (centerPos < 0) centerPos = 0;
 
-    // Build small priority window: cued asset + next 3 in crate + previous 1 in crate
     const queue = [];
     const seen = new Set();
     const pushCandidate = (a) => {
@@ -1415,14 +1224,13 @@ export class ThreeDisplacementEngine {
       pushCandidate(assets[idx]);
     }
 
-    const loader = new THREE.TextureLoader();
     let qIdx = 0;
     const loadNext = () => {
       if (token !== this._preloadToken || this.contextLost) return;
       if (qIdx >= queue.length) return;
       const a = queue[qIdx++];
-      if (!a || !a.path || this.textureCache.has(a.path) || this._inFlightLoads.has(a.path)) {
-        if (a && a.path && this.textureCache.has(a.path)) {
+      if (!a || !a.path || this.bundleCache.has(a.path) || this._inFlightLoads.has(a.path)) {
+        if (a && a.path && this.bundleCache.has(a.path)) {
           this.touchCachedTexture(a.path);
         }
         this._preloadTimer = setTimeout(loadNext, 50);
@@ -1430,39 +1238,52 @@ export class ThreeDisplacementEngine {
       }
 
       this._inFlightLoads.add(a.path);
-      loader.load(
-        a.path,
-        (texture) => {
-          this._inFlightLoads.delete(a.path);
-          if (token !== this._preloadToken || this.contextLost) {
-            try { texture.dispose(); } catch (_) {}
-            return;
-          }
-          const palette = this.extractHarmonicPalette(texture.image);
-          texture.image = this.downscaleImageIfNeeded(texture.image);
-          texture.wrapS = THREE.MirroredRepeatWrapping;
-          texture.wrapT = THREE.MirroredRepeatWrapping;
-          texture.generateMipmaps = true;
-          texture.minFilter = THREE.LinearMipmapLinearFilter;
-          texture.magFilter = THREE.LinearFilter;
-          texture.needsUpdate = true;
-
-          let chosenMode = 0;
-          if (a.framing === 'totem') chosenMode = 1;
-          else if (a.framing === 'world') chosenMode = 0;
-          else chosenMode = palette.isCornerVoid ? 1 : 0;
-
-          this.cacheTexture(a.path, { texture, palette, chosenMode });
-          this._preloadTimer = setTimeout(loadNext, 350);
-        },
-        undefined,
-        () => {
-          this._inFlightLoads.delete(a.path);
-          this._preloadTimer = setTimeout(loadNext, 150);
-        }
-      );
+      if (a.compiled && a.bundleUrl) {
+        this._fetchAndBuildBundle(a.path, a, a.framing)
+          .then((entry) => {
+            this._inFlightLoads.delete(a.path);
+            if (token !== this._preloadToken || this.contextLost) {
+              this.bundleCache._disposeEntry(entry, this.currentTexture);
+              return;
+            }
+            this.cacheTexture(a.path, entry);
+            this._preloadTimer = setTimeout(loadNext, 350);
+          })
+          .catch(() => {
+            this._inFlightLoads.delete(a.path);
+            this._preloadTimer = setTimeout(loadNext, 150);
+          });
+      } else {
+        this._loadImageTexture(a.path, { mipmaps: true, mirrorWrap: true })
+          .then((texture) => {
+            this._inFlightLoads.delete(a.path);
+            if (token !== this._preloadToken || this.contextLost) {
+              try { texture.dispose(); } catch (_) {}
+              return;
+            }
+            const palette = this.extractHarmonicPalette(texture.image);
+            let chosenMode = 0;
+            if (a.framing === 'totem') chosenMode = 1;
+            else if (a.framing === 'world') chosenMode = 0;
+            else chosenMode = palette.isCornerVoid ? 1 : 0;
+            this.cacheTexture(a.path, {
+              texture,
+              controlTexture: null,
+              flowTexture: null,
+              manifest: null,
+              palette,
+              chosenMode,
+              vramBytes: estimateTextureVramBytes(texture),
+              isCompiledBundle: false,
+            });
+            this._preloadTimer = setTimeout(loadNext, 350);
+          })
+          .catch(() => {
+            this._inFlightLoads.delete(a.path);
+            this._preloadTimer = setTimeout(loadNext, 150);
+          });
+      }
     };
-    // Wait 1.5s of idle time before background preloading so live transitions stay at locked 60 FPS
     this._preloadTimer = setTimeout(loadNext, 1500);
   }
 
@@ -1474,7 +1295,7 @@ export class ThreeDisplacementEngine {
       if (file && file.type.startsWith('image/')) {
         const reader = new FileReader();
         reader.onload = (event) => {
-          this.loadTexture(event.target.result, file.name);
+          this.loadTexture(event.target.result, file.name, null, null);
           window.dispatchEvent(new CustomEvent('engine:assetLoaded', {
             detail: { name: file.name, path: event.target.result }
           }));
@@ -1490,7 +1311,7 @@ export class ThreeDisplacementEngine {
     if (index >= 0 && index < CONFIG.assets.list.length) {
       this.currentAssetIndex = index;
       const asset = CONFIG.assets.list[index];
-      this.loadTexture(asset.path, asset.name, asset.framing);
+      this.loadTexture(asset.path, asset.name, asset.framing, asset);
     }
   }
 
@@ -1520,15 +1341,42 @@ export class ThreeDisplacementEngine {
     return FRAMING_MODES[this.framingMode];
   }
 
-  cyclePreset() {
-    this.currentPresetIndex = (this.currentPresetIndex + 1) % CONFIG.visualStyles.length;
+  getActiveVariationInfo() {
+    const vars = this.activeBundle?.manifest?.variations;
+    if (Array.isArray(vars) && vars.length > 0) {
+      const idx = this.currentPresetIndex % vars.length;
+      const v = vars[idx];
+      return {
+        id: idx,
+        name: v.name || `Variation ${idx + 1}`,
+        desc: v.desc || 'Context-aware procedural motion variation',
+        mode: v.mode || this.activeArchetype,
+        total: vars.length,
+        isCustomVariation: true,
+      };
+    }
+    const preset = CONFIG.visualStyles[this.currentPresetIndex % CONFIG.visualStyles.length] || CONFIG.visualStyles[0];
+    return { ...preset, total: CONFIG.visualStyles.length, isCustomVariation: false };
+  }
+
+  setVariation(index) {
+    const vars = this.activeBundle?.manifest?.variations;
+    const count = (Array.isArray(vars) && vars.length > 0) ? vars.length : CONFIG.visualStyles.length;
+    this.currentPresetIndex = ((index % count) + count) % count;
     this.uniforms.uPreset.value = this.currentPresetIndex;
-    const activePreset = CONFIG.visualStyles[this.currentPresetIndex];
-    console.log(`[ThreeEngine] Switched 3D Motion Preset: ${activePreset.name} (${activePreset.desc})`);
+    if (this.activeBundle?.manifest) {
+      this._activateArchetypeForEntry(this.activeBundle, this.currentPresetIndex);
+    }
+    const activeInfo = this.getActiveVariationInfo();
+    console.log(`[ThreeEngine] Active Motion [${this.activeArchetype}]: ${activeInfo.name} (${activeInfo.desc})`);
     window.dispatchEvent(new CustomEvent('engine:styleChanged', {
-      detail: { index: this.currentPresetIndex, style: activePreset }
+      detail: { index: this.currentPresetIndex, style: activeInfo, archetype: this.activeArchetype }
     }));
-    return activePreset;
+    return activeInfo;
+  }
+
+  cyclePreset() {
+    return this.setVariation(this.currentPresetIndex + 1);
   }
 
   cycleSlicer() {
@@ -1951,22 +1799,42 @@ export class ThreeDisplacementEngine {
     this.camera.position.y = this.camPosY;
     this.camera.position.z = this.camPosZ;
 
-    // 6. Shader Uniform Updates (Totem Mesh)
+    // 6. Shader Uniform Updates (Context-Aware Pass 1 & Engine Shader Shell)
+    const effectiveBpm = Math.max(60.0, Math.min(220.0, bpm || 128.0));
+    this.beatTime += (effectiveBpm / 60.0) * dt;
+
     this.uniforms.uTime.value = effectiveNow * 0.001;
+    this.uniforms.uBeatTime.value = this.beatTime;
     this.uniforms.uBeatPhase.value = effectiveBeatPhase;
+    this.uniforms.uBeatIndex.value = audioState ? (audioState.beatIndex || 0.0) : 0.0;
+    this.uniforms.uBpm.value = effectiveBpm;
     this.uniforms.uMelody.value = melody;
     this.uniforms.uBass.value = bass;
+    this.uniforms.uKickLevel.value = audioState ? (audioState.kickLevel || 0.0) : 0.0;
     this.uniforms.uMid.value = audioState ? (audioState.midLevel || 0.0) : 0.0;
+    this.uniforms.uHigh.value = snare;
+    this.uniforms.uEnergy.value = audioState ? (audioState.energyLevel || 0.0) : 0.0;
     this.uniforms.uAmp.value = waveAmp;
     this.uniforms.uSpread.value = waveSpread;
+    this.uniforms.uReactivity.value = sensitivity;
+    this.uniforms.uMotionSpeed.value = 0.25 + ((k1Lfo - 2.0) / 48.0) * 2.55;
+    this.uniforms.uJoystick.value.set(
+      (computedMidi.panX !== undefined ? computedMidi.panX : 0.5) - 0.5,
+      (computedMidi.aperture !== undefined ? computedMidi.aperture : 0.5) - 0.5
+    );
     this.uniforms.uDrop.value = dropFactor;
     this.uniforms.uPreset.value = this.currentPresetIndex;
+    this.uniforms.uVariation.value = this.currentPresetIndex;
     this.uniforms.uHue.value = effectiveHue;
     if (computedMidi.padSlam) {
       if (this.slicerActive) this.resetSlicer();
       if (this.gratingActive) this.resetGrating();
       this.masterBlackout = false;
+      if (!this._wasPadSlam) {
+        this.clearFeedbackTargets();
+      }
     }
+    this._wasPadSlam = Boolean(computedMidi.padSlam);
     this.uniforms.uPadSlam.value = computedMidi.padSlam ? 1.0 : 0.0;
 
     const isBuilding = buildupState && (buildupState.state === 'building' || buildupState.state === 'holding_climax');
@@ -1991,16 +1859,14 @@ export class ThreeDisplacementEngine {
     let glitchVal = isBuilding && buildupState.progress > 0.65
       ? (buildupState.progress - 0.65) * 1.8
       : 0.0;
-    // Grating shutter is an optical occlusion comb, not a texture displacement/glitch
     this.uniforms.uGlitch.value = glitchVal;
     this.uniforms.uRiserType.value = buildupState ? (buildupState.archetypeIndex !== undefined ? buildupState.archetypeIndex : 0) : 0;
     this.uniforms.uRiserProgress.value = buildupState ? (buildupState.progress || 0.0) : 0.0;
 
-    // 7. Feedback Pipeline Uniform Updates
+    // 7. Feedback Pipeline Uniform Updates (Pass 2 Master Lighting Rig)
     this.feedbackMaterial.uniforms.uTime.value = effectiveNow * 0.001;
     this.feedbackMaterial.uniforms.uKick.value = bass;
 
-    // Canvas-Wide Atmosphere & Fluid Corona Riser Dynamics:
     let effCorona = this.coronaIntensity;
     let effSpread = this.spreadReach;
     let effPrimary = [this.colorPrimary[0], this.colorPrimary[1], this.colorPrimary[2]];
@@ -2011,7 +1877,6 @@ export class ThreeDisplacementEngine {
       const strobe = buildupState.strobePulse || 1.0;
 
       if (rType === 0) {
-        // Kinetic Blitz: High-speed icy blue strobe to pure blinding whiteout
         effCorona += rProg * 2.6 * strobe;
         effSpread += rProg * 3.2;
         effPrimary = [
@@ -2020,7 +1885,6 @@ export class ThreeDisplacementEngine {
           1.0
         ];
       } else if (rType === 1) {
-        // Dark Implosion: Void vacuum collapses corona into singularity!
         if (rProg > 0.84) {
           effCorona = 0.0;
           effSpread = 0.1;
@@ -2036,7 +1900,6 @@ export class ThreeDisplacementEngine {
           ];
         }
       } else if (rType === 2) {
-        // Chromatic Tear: Electric cyan & neon magenta distortion
         effCorona += rProg * 1.8;
         effSpread += rProg * 2.2;
         effPrimary = [
@@ -2045,8 +1908,6 @@ export class ThreeDisplacementEngine {
           1.0
         ];
       } else if (rType === 3) {
-        // Solar Bloom: Overheating corona eruption across entire 1080p canvas!
-        // Baseline -> molten amber -> plasma magenta -> solar whiteout
         effCorona += rProg * 2.4;
         effSpread += rProg * 3.8;
         if (rProg < 0.60) {
@@ -2090,14 +1951,14 @@ export class ThreeDisplacementEngine {
     this.feedbackMaterial.uniforms.uRetinalGhost.value = isBuilding ? (buildupState.retinalGhost || 0.0) : 0.0;
     this.feedbackMaterial.uniforms.uBlinder.value = isBuilding ? (buildupState.blinderIntensity || 0.0) : 0.0;
 
-    // ILDA Projector Laser & Spatial Vector Uniform Updates
+    // ILDA Projector Laser & Spatial Vector Uniform Updates (Fixed MIDI key bindings)
     const laserBuild = isBuilding ? Math.max(0.0, Math.min(1.0, (buildupState.highPass || 0.0) * 1.35)) : 0.0;
     const finalLaserIntensity = Math.max(laserBuild, this.laserManualPunch ? 1.0 : 0.0);
 
-    // Calculate Laser Wavelength Color
+    const laserHueInput = effectiveHue > 0.001 ? effectiveHue : (computedMidi.hydraHue ?? computedMidi.hue ?? 0.0);
     let laserR = 0.0, laserG = 1.0, laserB = 0.45; // Default: 532nm DPSS Emerald Green
-    if (computedMidi.hue !== undefined && computedMidi.hue > 0.001) {
-      const h = computedMidi.hue;
+    if (laserHueInput > 0.001) {
+      const h = laserHueInput;
       if (h < 0.25) {
         const t = h / 0.25;
         laserR = 0.0; laserG = 1.0; laserB = 0.45 + t * 0.55;
@@ -2114,34 +1975,32 @@ export class ThreeDisplacementEngine {
     } else if (buildupState && isBuilding) {
       const archIdx = buildupState.archetypeIndex || 0;
       if (archIdx === 0) {
-        laserR = 0.0; laserG = 0.95; laserB = 1.0; // Hyperdrive: Electric Cyan
+        laserR = 0.0; laserG = 0.95; laserB = 1.0;
       } else if (archIdx === 1) {
-        laserR = 0.85; laserG = 0.92; laserB = 1.0; // Singularity: Arctic Silver
+        laserR = 0.85; laserG = 0.92; laserB = 1.0;
       } else if (archIdx === 2) {
-        laserR = 1.0; laserG = 0.08; laserB = 0.55; // Prism: Acid Ruby / Neon Magenta
+        laserR = 1.0; laserG = 0.08; laserB = 0.55;
       } else if (archIdx === 3) {
-        laserR = 1.0; laserG = 0.65; laserB = 0.15; // Thermal: Solar Flare / Molten Amber
+        laserR = 1.0; laserG = 0.65; laserB = 0.15;
       }
     }
 
     this.feedbackMaterial.uniforms.uLaserIntensity.value = finalLaserIntensity;
     this.feedbackMaterial.uniforms.uLaserBeamWidth.value = this.laserBeamWidth;
     this.feedbackMaterial.uniforms.uLaserColor.value.set(laserR, laserG, laserB);
-    this.feedbackMaterial.uniforms.uLaserFanSpeed.value = 2.0 + (computedMidi.rippleRate || 1.0) * 3.5;
+    const fanSpeedFactor = computedMidi.rippleRate !== undefined ? computedMidi.rippleRate : (k1Rate * 2.0 + 0.4);
+    this.feedbackMaterial.uniforms.uLaserFanSpeed.value = 2.0 + fanSpeedFactor * 3.5;
+
     // Dynamic Optical Grating / Comb Shutter Master Uniforms
-    const effectiveBpm = Math.max(60.0, Math.min(220.0, bpm || 128.0));
-    // Accumulate tempo-locked musical beat clock (1.0 = 1 quarter-note beat)
     this.gratingBeatTime += (effectiveBpm / 60.0) * dt;
 
     if (this.gratingActive) {
-      // Standalone deployment advances over ~2 musical beats at track BPM
       const deploySpeed = (effectiveBpm / 60.0) / 2.0;
       this.gratingDeployProgress = Math.min(1.0, this.gratingDeployProgress + dt * deploySpeed);
     } else {
       this.gratingDeployProgress = 0.0;
     }
 
-    // If DJ clubbed grating with a riser, synchronize progress & subdivision; otherwise use standalone mechanical deployment
     let effGratingProgress = this.gratingDeployProgress;
     let effGratingSubdivision = 1.0;
 
@@ -2159,24 +2018,24 @@ export class ThreeDisplacementEngine {
     this.feedbackMaterial.uniforms.uGratingDensity.value = this.gratingStyle === 1 ? Math.floor(baseDensity * 0.8) : baseDensity;
     this.feedbackMaterial.uniforms.uGratingWidth.value = this.gratingWidth;
     this.feedbackMaterial.uniforms.uGratingAngle.value = this.gratingRotation;
-    this.feedbackMaterial.uniforms.uGratingTime.value = this.gratingBeatTime; // Tempo-locked to song BPM!
+    this.feedbackMaterial.uniforms.uGratingTime.value = this.gratingBeatTime;
     this.feedbackMaterial.uniforms.uGratingAudio.value = bass;
     this.feedbackMaterial.uniforms.uGratingProgress.value = effGratingProgress;
     this.feedbackMaterial.uniforms.uGratingSubdivision.value = effGratingSubdivision;
 
     this.feedbackMaterial.uniforms.uLaserFanBlades.value = (isBuilding && buildupState.subdivision >= 16) ? 24.0 : 12.0;
-    this.feedbackMaterial.uniforms.uJoystickPan.value = computedMidi.joystickPan !== undefined ? computedMidi.joystickPan : 0.5;
-    this.feedbackMaterial.uniforms.uJoystickTilt.value = computedMidi.joystickAperture !== undefined ? computedMidi.joystickAperture : 0.5;
+    this.feedbackMaterial.uniforms.uJoystickPan.value = computedMidi.panX !== undefined ? computedMidi.panX : (computedMidi.joystickPan ?? 0.5);
+    this.feedbackMaterial.uniforms.uJoystickTilt.value = computedMidi.aperture !== undefined ? computedMidi.aperture : (computedMidi.joystickAperture ?? 0.5);
 
     // 8. 2-Pass Ping-Pong Render Execution (guarded when WebGL context is lost)
     if (this.contextLost || !this.renderer) return;
 
-    // Pass 1: Render Crisp Totem Mesh & Stardust Motes to RenderTarget A
+    // Pass 1: Render Context-Aware Artwork & Stardust Motes to RenderTarget A
     this.renderer.setRenderTarget(this.renderTargetA);
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
 
-    // Pass 2: Composite Fluid Silhouette Corona & Obsidian Void to Screen
+    // Pass 2: Composite Fluid Silhouette Corona & Master Stage Optical Bus to Screen
     this.feedbackMaterial.uniforms.uCurrentScene.value = this.renderTargetA.texture;
     this.feedbackMaterial.uniforms.uPrevFeedback.value = this.renderTargetB.texture;
 
@@ -2191,6 +2050,9 @@ export class ThreeDisplacementEngine {
 
   toggleMasterBlackout(force = null) {
     this.masterBlackout = force !== null ? Boolean(force) : !this.masterBlackout;
+    if (this.masterBlackout) {
+      this.clearFeedbackTargets();
+    }
     return this.masterBlackout;
   }
 
@@ -2204,6 +2066,11 @@ export class ThreeDisplacementEngine {
     if (this.uniforms && this.uniforms.uNegative) {
       this.uniforms.uNegative.value = 0.0;
     }
+    this.clearFeedbackTargets();
+  }
+
+  getVramStats() {
+    return this.bundleCache ? this.bundleCache.getStats() : { count: 0, vramUsedMB: 0, vramBudgetMB: 256 };
   }
 
   // Capture engine visual state so a watchdog renderer rebuild is seamless
@@ -2213,6 +2080,7 @@ export class ThreeDisplacementEngine {
       currentAssetSource: this.currentAssetSource,
       currentAssetName: this.currentAssetName,
       currentAssetHintFraming: this.currentAssetHintFraming,
+      currentAssetMeta: this.currentAssetMeta,
       framingMode: this.framingMode,
       framingManualOverride: this.framingManualOverride,
       currentPresetIndex: this.currentPresetIndex,
@@ -2251,7 +2119,7 @@ export class ThreeDisplacementEngine {
     if (snap.rotationAngle !== undefined) this.rotationAngle = snap.rotationAngle;
 
     if (snap.currentAssetSource) {
-      this.loadTexture(snap.currentAssetSource, snap.currentAssetName, snap.currentAssetHintFraming);
+      this.loadTexture(snap.currentAssetSource, snap.currentAssetName, snap.currentAssetHintFraming, snap.currentAssetMeta || null);
     } else if (snap.currentAssetIndex !== undefined) {
       this.setAsset(snap.currentAssetIndex);
     } else {
@@ -2277,13 +2145,22 @@ export class ThreeDisplacementEngine {
     if (this._onDragOver) window.removeEventListener('dragover', this._onDragOver);
     if (this._onDrop) window.removeEventListener('drop', this._onDrop);
 
-    this.clearTextureCache(false);
+    if (this.bundleCache) {
+      this.bundleCache.disposeAll();
+    }
     if (this.currentTexture) {
       try { this.currentTexture.dispose(); } catch (_) {}
       this.currentTexture = null;
     }
     if (this.geometry) try { this.geometry.dispose(); } catch (_) {}
-    if (this.material) try { this.material.dispose(); } catch (_) {}
+    if (this.archetypePool) {
+      for (const mat of Object.values(this.archetypePool)) {
+        try { mat.dispose(); } catch (_) {}
+      }
+      this.archetypePool = null;
+    } else if (this.material) {
+      try { this.material.dispose(); } catch (_) {}
+    }
     if (this.starGeometry) try { this.starGeometry.dispose(); } catch (_) {}
     if (this.starMaterial) try { this.starMaterial.dispose(); } catch (_) {}
     if (this.feedbackQuadGeo) try { this.feedbackQuadGeo.dispose(); } catch (_) {}

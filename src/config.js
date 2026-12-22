@@ -15,6 +15,7 @@ export const CONFIG = {
   // Stability & Memory Guardrails (multi-hour gig safety)
   performance: {
     maxCachedTextures: 8,       // LRU cap on GPU textures kept warm (evicted textures call .dispose())
+    maxVramMB: 256,             // Hard GPU texture+map VRAM cap for RTX 3050 4 GB safety alongside OBS + Rekordbox
     maxTextureSize: 2048,       // Power-of-two cap: avoids synchronous 2D canvas redraw & Three.js NPOT double-resize
     preloadNeighbors: 1,        // Pre-warm only the next immediate asset (+cued) after idle delay to prevent frame stalls
     maxPixelRatio: 1.0,         // Lock 1:1 native pixel ratio so Pass 1 & Pass 2 match without fractional DPI supersampling

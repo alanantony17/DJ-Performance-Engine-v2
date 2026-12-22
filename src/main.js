@@ -160,7 +160,8 @@ export function showAssetPreview(assetIndex) {
   const crateTag = asset.crateName ? `${asset.crateIcon || '📦'} ${asset.crateName}` : 'Asset';
 
   assetPreviewThumb.src = asset.path;
-  assetPreviewTag.textContent = `${crateTag} ${posText}`;
+  const smartBadge = asset.compiled ? ` • ⚡ ${asset.badge || 'SMART'}` : '';
+  assetPreviewTag.textContent = `${crateTag} ${posText}${smartBadge}`;
   assetPreviewName.textContent = asset.name;
 
   assetPreviewCard.classList.remove('hidden');
@@ -178,11 +179,14 @@ export function showStylePreview(style) {
   if (isCleanProjection) return;
   if (!stylePreviewCard || !style) return;
 
+  const totalCount = style.total || CONFIG.visualStyles.length;
   if (stylePreviewTag) {
-    stylePreviewTag.textContent = `Style [${style.id + 1}/${CONFIG.visualStyles.length}]`;
+    stylePreviewTag.textContent = style.isCustomVariation
+      ? `Context Motion [${style.id + 1}/${totalCount}]`
+      : `Style [${style.id + 1}/${totalCount}]`;
   }
   if (stylePreviewMode) {
-    stylePreviewMode.textContent = style.kaleid ? `KALEID: ${style.kaleid}` : style.mode.toUpperCase();
+    stylePreviewMode.textContent = style.kaleid ? `KALEID: ${style.kaleid}` : (style.mode || 'SMART').toUpperCase();
   }
   if (stylePreviewName) {
     stylePreviewName.textContent = style.name;
@@ -722,12 +726,10 @@ export function executeRemoteControl(cmd, value = null) {
     cycleStyle();
     saveSessionState();
   } else if (cmd === 'set_preset' && value !== null && value !== undefined) {
-    if (threeEngine) {
+    if (threeEngine && threeEngine.setVariation) {
       const idx = parseInt(value, 10);
-      if (!isNaN(idx) && idx >= 0 && idx < CONFIG.visualStyles.length) {
-        threeEngine.currentPresetIndex = idx;
-        if (threeEngine.uniforms?.uPreset) threeEngine.uniforms.uPreset.value = idx;
-        const activePreset = CONFIG.visualStyles[idx];
+      if (!isNaN(idx) && idx >= 0) {
+        const activePreset = threeEngine.setVariation(idx);
         showStylePreview(activePreset);
         saveSessionState();
       }
@@ -1526,12 +1528,18 @@ function postHealthHeartbeat() {
     (buildup && (buildup.state === 'blackout_shut' || buildup.isBlackout))
   );
   const curPresetIdx = threeEngine ? (threeEngine.currentPresetIndex || 0) : 0;
-  const curPreset = CONFIG.visualStyles ? (CONFIG.visualStyles[curPresetIdx] || CONFIG.visualStyles[0]) : { name: 'Ripple' };
+  const curPreset = (threeEngine && threeEngine.getActiveVariationInfo)
+    ? threeEngine.getActiveVariationInfo()
+    : (CONFIG.visualStyles ? (CONFIG.visualStyles[curPresetIdx] || CONFIG.visualStyles[0]) : { name: 'Ripple' });
+  const vramStats = (threeEngine && threeEngine.getVramStats)
+    ? threeEngine.getVramStats()
+    : { count: 0, vramUsedMB: 0, vramBudgetMB: 256 };
   const liveControls = {
     audioSensitivity: Math.round((computed.audioSensitivity || 1.5) * 100) / 100,
     waveSpread: Math.round((computed.waveSpread || 2.5) * 100) / 100,
     presetIndex: curPresetIdx,
     presetName: curPreset.name,
+    activeArchetype: threeEngine ? (threeEngine.activeArchetype || 'legacy') : 'legacy',
     blackout: isBlackout,
     buildupState: buildup ? (buildup.state || 'idle') : 'idle',
     buildupBars: buildup ? (buildup.totalBars || 4) : 4,
@@ -1544,8 +1552,11 @@ function postHealthHeartbeat() {
     fps: engineFps,
     lastFrameAgeMs: Math.round(now - lastFrameTime),
     contextLost: Boolean(threeEngine && threeEngine.contextLost),
-    cachedTextures: threeEngine && threeEngine.textureCache ? threeEngine.textureCache.size : 0,
-    maxTextures: threeEngine ? (threeEngine.maxCachedTextures || 10) : 10,
+    cachedTextures: vramStats.count,
+    maxTextures: threeEngine ? (threeEngine.maxCachedTextures || 8) : 8,
+    vramUsedMB: vramStats.vramUsedMB,
+    vramBudgetMB: vramStats.vramBudgetMB,
+    activeArchetype: threeEngine ? (threeEngine.activeArchetype || 'legacy') : 'legacy',
     errorsCount: totalErrorCount,
     lastError: lastErrorMessage || null,
     rebuildCount: engineRebuildCount,
@@ -1635,6 +1646,8 @@ window.CONFIG = CONFIG;
 window.setActiveCrate = setActiveCrate;
 window.cycleCrate = cycleCrate;
 window.getActiveCrateAssets = getActiveCrateAssets;
+window.selectAsset = selectAsset;
+window.engageEngine = engageEngine;
 window.rebuildThreeEngine = rebuildThreeEngine;
 window.softResetEngine = softResetEngine;
 

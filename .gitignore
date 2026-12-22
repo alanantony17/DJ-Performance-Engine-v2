@@ -9,3 +9,8 @@ __pycache__/
 # Local editor
 .vscode/
 .idea/
+.venv/
+
+# Temporary QA render frames (keep compiled control.png + manifest.json tracked!)
+assets/_compiled/**/qa_renders/
+assets/_compiled/**/qa_channels.jpg
