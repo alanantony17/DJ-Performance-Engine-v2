@@ -249,6 +249,138 @@ const KERNEL_FLUID_ADVECTION = `
   }
 `;
 
+// =========================================================================
+// KERNEL 4: FERRO MAGNETIC (Liquid Chrome Sculpture — Ferrofluid)
+//   Pure physical motion & studio relighting — ZERO double-exposure ghosting,
+//   ZERO tacky neon paint, ZERO fast screensaver spinning!
+//
+//   Control Map (uTexControl):
+//     R = 3D Liquid Surface Height, G = Magnetic Spike Crown Mask,
+//     B = Central Web Cavity Mask,  A = Liquid Body Mask (0.0 = obsidian void)
+//   Flow Map (uTexFlow):
+//     RG = Smooth 3D Outward Surface Normal (nx, ny), B = nz, A = spatial phase
+//
+//   uParams0 = (spikeBristleAmp, cavityPulseAmp, viscousDriftAmp, viscousBeatsPerCycle)
+//   uParams1 = (specularStrength, iridescenceStrength, lightOrbitBeats, parallaxStrength)
+//   uParams2 = (blackFloorClamp, 0, 0, 0)
+// =========================================================================
+const KERNEL_FERRO_MAGNETIC = `
+  vec4 evaluateAsset(vec2 isoUv, float r, float angle, vec2 baseUv) {
+    // Frame 1024x1024 sculpture cleanly inside 16:9 widescreen without cropping the oval rings
+    float frameScale = (uFramingMode == 0) ? 0.78 : 0.96;
+    vec2 p = isoUv * frameScale;
+    vec2 uv0 = p + 0.5;
+
+    // 1. Sample initial physical maps (height, spikes, cavity, fluid body, 3D outward normals)
+    vec4 ctrl0 = texture2D(uTexControl, uv0);
+    vec4 flow0 = texture2D(uTexFlow, uv0);
+
+    float height0 = mix(0.5, ctrl0.r, uHasControl);
+    float spike0  = ctrl0.g * uHasControl;
+    float cavity0 = ctrl0.b * uHasControl;
+    float body0   = mix(1.0, ctrl0.a, uHasControl);
+    float phase0  = flow0.a;
+
+    // Decode 3D surface normal (outward XY points from liquid crest into black void)
+    vec3 N0 = normalize(vec3(
+      (flow0.r * 2.0 - 1.0),
+      (flow0.g * 2.0 - 1.0),
+      max(0.18, flow0.b * 2.0 - 1.0)
+    ));
+    vec2 outNormal = N0.xy;
+
+    // 2. Music-Driven Electromagnet Force Envelopes (100% locked to live audio / 128 BPM!)
+    // Fast attack on Beat 1-2-3-4 -> heavy viscous mercury settle between beats
+    float beatSnap = pow(max(0.0, 1.0 - uBeatPhase), 3.0);
+    float kickRaw = clamp(uBass * 0.65 + uKickLevel * 0.50, 0.0, 1.35);
+    // When audio is quiet (breakdown), magnetic force eases down cleanly to still liquid tension
+    float magPulse = kickRaw * (0.45 + 0.55 * beatSnap) * (0.55 + uReactivity * 0.30);
+    // Subtle heavy bar-downbeat emphasis (Beat 1 feels slightly deeper than Beats 2-4)
+    float downbeatBoost = (uBeatIndex < 0.5) ? 1.18 : 1.0;
+    float magForce = magPulse * downbeatBoost * (0.75 + uDrop * 0.45);
+
+    // 3. Physical Deformations (Single ultra-crisp sample — ZERO ghosting!)
+    float spikeAmp   = uParams0.x * (0.70 + (uSpread - 1.8) * 0.25);
+    float cavityAmp  = uParams0.y;
+    float viscousAmp = uParams0.z;
+    float viscousPeriod = max(1.0, uParams0.w);
+
+    // A) Magnetic Spike Bristling:
+    //    Pulling UV along -outNormal physically extends every spiky tooth OUTWARD into the black void!
+    vec2 spikeDisp = -outNormal * (spike0 * spikeAmp * magForce);
+
+    // B) Central Magnetic Web Elastic Recoil:
+    //    Core spiderweb cavity expands outward on kicks and snaps elastically back
+    float pLen = length(p);
+    vec2 radialDir = (pLen > 0.0005) ? (p / pLen) : vec2(0.0);
+    vec2 cavityDisp = -radialDir * (cavity0 * cavityAmp * magForce * smoothstep(0.015, 0.14, pLen));
+
+    // C) Slow Viscous Liquid-Mercury Breathing (1 full cycle every 4-8 beats — heavy, never jittery!)
+    float slowWave = sin((uBeatTime / viscousPeriod) * 6.2831853 + phase0 * 6.2831853);
+    float melodyBreath = 0.30 + uMelody * 0.65 + uMid * 0.40;
+    // Tangent vector perpendicular to normal lets thick mercury glide subtly along the chrome arms
+    vec2 tangentDir = vec2(-outNormal.y, outNormal.x);
+    vec2 viscousDisp = (tangentDir * slowWave + outNormal * (slowWave * 0.35)) * (viscousAmp * body0 * melodyBreath);
+
+    // D) Subtle 3D Relief Parallax Tilt from AKAI Joystick
+    vec2 parallaxDisp = uJoystick * (height0 * uParams1.w * body0);
+
+    vec2 finalUv = clamp(uv0 + spikeDisp + cavityDisp + viscousDisp + parallaxDisp, 0.001, 0.999);
+
+    // 4. Sample Crisp Native Artwork + Displaced 3D Normal & Masks
+    vec4 tex = vjSampleAlbedo(finalUv);
+    vec4 ctrl = texture2D(uTexControl, finalUv);
+    vec4 flow = texture2D(uTexFlow, finalUv);
+
+    float bodyMask = mix(1.0, ctrl.a, uHasControl);
+    float spikeMask = ctrl.g * uHasControl;
+    vec3 N = normalize(vec3(
+      (flow.r * 2.0 - 1.0),
+      (flow.g * 2.0 - 1.0),
+      max(0.20, flow.b * 2.0 - 1.0)
+    ));
+    vec3 V = vec3(0.0, 0.0, 1.0);
+
+    // 5. Realistic 3D Liquid-Mercury Studio Relighting (Blinn-Phong + Subtle Oil-Slick Fresnel)
+    float orbitBeats = max(2.0, uParams1.z);
+    float lightAngle = (uBeatTime / orbitBeats) * 6.2831853 * (0.55 + uMotionSpeed * 0.30);
+    vec3 L1 = normalize(vec3(cos(lightAngle) * 0.78, sin(lightAngle) * 0.62, 0.72));
+    vec3 H1 = normalize(L1 + V);
+    float spec1 = pow(max(0.0, dot(N, H1)), 26.0);
+
+    // Secondary opposing rim light responds crisply to hi-hats / snares & kick onset
+    vec3 L2 = normalize(vec3(-cos(lightAngle * 0.5) * 0.85, -sin(lightAngle * 0.5) * 0.65, 0.55));
+    vec3 H2 = normalize(L2 + V);
+    float spec2 = pow(max(0.0, dot(N, H2)), 18.0) * (0.25 + uHigh * 0.90 + beatSnap * kickRaw * 0.60);
+
+    // Grazing Fresnel rim along curved chrome edges
+    float fresnel = pow(1.0 - max(0.0, dot(N, V)), 2.8);
+
+    // Natural thin-film oil-slick metallic tint (restrained & authentic to the artwork's chrome!)
+    float filmPhase = dot(N, L1) * 3.8 + uBeatTime * 0.25;
+    vec3 oilTint = 0.76 + 0.24 * cos(filmPhase + vec3(0.0, 2.094, 4.188));
+    vec3 chromeTint = mix(vec3(0.96, 0.98, 1.0), oilTint, clamp(uParams1.y, 0.0, 0.65));
+
+    float specStr = uParams1.x * (0.55 + uReactivity * 0.30);
+    float lum = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+    // Restrict relighting strictly to actual metallic fluid surfaces (obsidian void stays pure #000000!)
+    float metalSurface = bodyMask * smoothstep(0.03, 0.22, lum + spikeMask * 0.25);
+
+    vec3 col = tex.rgb;
+    // Deep, sculptural liquid contrast on kicks (darkens shadows slightly while bright ridges gleam)
+    col *= (1.0 - 0.10 * magForce * (1.0 - smoothstep(0.15, 0.65, lum)));
+    // Add crisp silver-chrome specular glide + rim catchlight
+    col += chromeTint * (spec1 * 0.75 + spec2 * 0.65) * specStr * metalSurface;
+    col += chromeTint * fresnel * (0.14 + magForce * 0.26 + uHigh * 0.22) * specStr * spikeMask;
+
+    // Preserve pure pitch-black obsidian void
+    float blackFloor = uParams2.x;
+    col *= smoothstep(blackFloor * 0.4, blackFloor * 2.4, max(lum, bodyMask * 0.12));
+
+    return vec4(col, tex.a);
+  }
+`;
+
 export const ARCHETYPE_DEFINITIONS = {
   legacy: {
     id: 'legacy',
@@ -273,6 +405,12 @@ export const ARCHETYPE_DEFINITIONS = {
     name: 'Seamless Fluid Advection',
     badge: 'FLUID',
     kernel: KERNEL_FLUID_ADVECTION,
+  },
+  ferro_magnetic: {
+    id: 'ferro_magnetic',
+    name: 'Ferrofluid Magnetic Sculpture',
+    badge: 'FERRO MAGNETIC',
+    kernel: KERNEL_FERRO_MAGNETIC,
   },
 };
 
@@ -315,6 +453,7 @@ export function applyManifestToUniforms(manifest, variationIndex, uniforms) {
   const base = manifest.params || {};
   const merged = activeVar ? { ...base, ...activeVar } : base;
   const archetype = manifest.archetype || 'legacy';
+  const em = manifest.engineMotion || {};
 
   if (archetype === 'architectural_tunnel') {
     const vp = Array.isArray(merged.vanishingPoint) ? merged.vanishingPoint : [0.5, 0.5];
@@ -325,24 +464,46 @@ export function applyManifestToUniforms(manifest, variationIndex, uniforms) {
       Number(merged.tunnelZoomAudioGain ?? 0.34)
     );
     uniforms.uParams1.value.set(
-      Number(merged.tunnelScaleSpan ?? 1.85),
+      Number(merged.tunnelScaleSpan ?? 1.58),
       Number(merged.parallaxStrength ?? 0.065),
-      Number(merged.baseRotationGain ?? 0.14),
+      Number(merged.baseRotationGain ?? 0.12),
       Number(merged.goldWaveFreq ?? 9.0)
     );
     uniforms.uParams2.value.set(
-      Number(merged.goldEmissiveGain ?? 1.15),
-      Number(merged.cobaltEmissiveGain ?? 0.95),
+      Number(merged.goldEmissiveGain ?? 1.25),
+      Number(merged.cobaltEmissiveGain ?? 1.05),
       Number(merged.oculusBloomGain ?? 0.90),
-      Number(merged.twistGain ?? 0.16)
+      Number(merged.twistGain ?? 0.08)
     );
     const goldCol = Array.isArray(merged.goldColor) ? merged.goldColor : [1.0, 0.78, 0.26];
     const cobaltCol = Array.isArray(merged.cobaltColor) ? merged.cobaltColor : [0.22, 0.58, 1.0];
     uniforms.uAccentA.value.set(goldCol[0], goldCol[1], goldCol[2]);
     uniforms.uAccentB.value.set(cobaltCol[0], cobaltCol[1], cobaltCol[2]);
-    // Keep 3D mesh waves subtle on rigid marble architecture so arches stay razor crisp!
-    uniforms.uMeshWaveScale.value = 0.22;
-    return { archetypeKey: 'architectural_tunnel', meshWaveScale: 0.22, activeVariation: activeVar };
+    uniforms.uMeshWaveScale.value = Number(em.meshWaveScale ?? 0.22);
+    return { archetypeKey: 'architectural_tunnel', meshWaveScale: uniforms.uMeshWaveScale.value, activeVariation: activeVar };
+  }
+
+  if (archetype === 'ferro_magnetic') {
+    uniforms.uParams0.value.set(
+      Number(merged.spikeBristleAmp ?? 0.018),
+      Number(merged.cavityPulseAmp ?? 0.032),
+      Number(merged.viscousDriftAmp ?? 0.008),
+      Number(merged.viscousBeatsPerCycle ?? 4.0)
+    );
+    uniforms.uParams1.value.set(
+      Number(merged.specularStrength ?? 0.58),
+      Number(merged.iridescenceStrength ?? 0.22),
+      Number(merged.lightOrbitBeats ?? 8.0),
+      Number(merged.parallaxStrength ?? 0.038)
+    );
+    uniforms.uParams2.value.set(
+      Number(merged.blackFloorClamp ?? 0.025),
+      0.0,
+      0.0,
+      0.0
+    );
+    uniforms.uMeshWaveScale.value = Number(em.meshWaveScale ?? 0.06);
+    return { archetypeKey: 'ferro_magnetic', meshWaveScale: uniforms.uMeshWaveScale.value, activeVariation: activeVar };
   }
 
   if (archetype === 'radial_mechanism') {
@@ -358,8 +519,8 @@ export function applyManifestToUniforms(manifest, variationIndex, uniforms) {
     );
     const accA = Array.isArray(merged.emissiveColor) ? merged.emissiveColor : [1.0, 0.75, 0.25];
     uniforms.uAccentA.value.set(accA[0], accA[1], accA[2]);
-    uniforms.uMeshWaveScale.value = 0.45;
-    return { archetypeKey: 'radial_mechanism', meshWaveScale: 0.45, activeVariation: activeVar };
+    uniforms.uMeshWaveScale.value = Number(em.meshWaveScale ?? 0.45);
+    return { archetypeKey: 'radial_mechanism', meshWaveScale: uniforms.uMeshWaveScale.value, activeVariation: activeVar };
   }
 
   if (archetype === 'fluid_advection') {
@@ -373,8 +534,8 @@ export function applyManifestToUniforms(manifest, variationIndex, uniforms) {
     const accB = Array.isArray(merged.secondarySheen) ? merged.secondarySheen : [0.95, 0.65, 1.0];
     uniforms.uAccentA.value.set(accA[0], accA[1], accA[2]);
     uniforms.uAccentB.value.set(accB[0], accB[1], accB[2]);
-    uniforms.uMeshWaveScale.value = 0.60;
-    return { archetypeKey: 'fluid_advection', meshWaveScale: 0.60, activeVariation: activeVar };
+    uniforms.uMeshWaveScale.value = Number(em.meshWaveScale ?? 0.60);
+    return { archetypeKey: 'fluid_advection', meshWaveScale: uniforms.uMeshWaveScale.value, activeVariation: activeVar };
   }
 
   uniforms.uMeshWaveScale.value = 1.0;

@@ -345,7 +345,12 @@
     "crateName": "Master Vault",
     "crateIcon": "📁",
     "collection": "main",
-    "compiled": false
+    "compiled": true,
+    "bundleUrl": "assets/_compiled/ferro-fluid/manifest.json",
+    "runtimeMode": "shader_archetype",
+    "archetype": "ferro_magnetic",
+    "badge": "FERRO MAGNETIC",
+    "defaultFraming": "world"
   },
   {
     "id": 29,

@@ -8,9 +8,9 @@ Isolated v2 workspace built from `DJ-Performance-Engine` with **zero remote poin
 - **Engine Shader Shell (`src/vj-shell.js`):** Immutable Pass-1 safety wrapper enforcing sample-accurate Pad 4 DROP SLAM blackout, NaN/Inf sanitization (protecting Pass 2 ping-pong trails), all 4 Concert Riser Archetypes, Hue Shift, Negative Invert, and Framing Modes.
 - **Pre-Compiled Archetype Pool (`src/vj-archetypes.js`):** Compiles once at boot for **0.0 ms shader-compile stutter** on live drops (`architectural_tunnel`, `radial_mechanism`, `fluid_advection`, `legacy`).
 - **Byte-Budgeted VRAM Cache (`src/bundle-cache.js`):** Hard **256 MB** GPU memory ceiling with atomic multi-texture `.dispose()` designed for RTX 3050 4 GB Laptop + OBS Studio + Rekordbox.
-- **Starter Compiled Bundle — Taj Mahal (`assets/_compiled/taj-mahal/`):**
-  - `control.png` (1024×1024 RGBA8, 4.0 MB VRAM): Vault Depth (`R`), Gold-Leaf Filigree (`G`), Cobalt Arch Ribs + Central Oculus (`B`), Motion Weight (`A`).
-  - **Pad 5 Variations:** `1. Cathedral Dive` → `2. Hyper-Vault Drop` → `3. Sacred Breath` → `4. Classic 3D Ripple Fallback`.
+- **Compiled Starter Bundles (`assets/_compiled/`):**
+  - **Ferrofluid (`assets/_compiled/ferro-fluid/`):** `ferro_magnetic` archetype (`10.33 MB` VRAM) — physical 3D normal-guided magnetic spike bristling on kicks, elastic central web recoil, slow viscous 4-beat liquid breathing, and realistic 3D Blinn-Phong + subtle oil-slick Fresnel studio chrome relighting over pure `#000000` obsidian void (`Magnetic Pulse`, `Subwoofer Surge`, `Zero-G Mercury`, `Classic 3D Ripple`).
+  - **Taj Mahal (`assets/_compiled/taj-mahal/`):** `architectural_tunnel` archetype (`9.33 MB` VRAM) — `control.png` (Vault Depth, Gold Filigree, Cobalt Ribs + Oculus, Motion Weight).
 
 ## Running Locally
 ```bash
@@ -20,6 +20,6 @@ python3 serve.py
 
 ## Offline Asset Compilation & WebGL Verification
 ```bash
-python3 tools/compile_taj_mahal.py
-python3 tools/verify_bundle.py
+python3 tools/compile_ferro_fluid.py
+python3 tools/verify_ferro_fluid.py
 ```

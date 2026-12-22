@@ -1,0 +1,88 @@
+{
+  "schemaVersion": "1.0",
+  "status": "verified",
+  "sourceFile": "assets/ferro fluid.png",
+  "sourceSha256": "e3f7d9f9e588ea35552991577c0100b0fd9ee123958c87ed645fe8cf3eff0c94",
+  "runtimeMode": "shader_archetype",
+  "archetype": "ferro_magnetic",
+  "badge": "FERRO MAGNETIC",
+  "defaultFraming": "world",
+  "maps": {
+    "control": "control.png",
+    "flow": "flow.png"
+  },
+  "vramEstimateBytes": 10833887,
+  "engineMotion": {
+    "meshScaleGain": 0.14,
+    "camKickGain": 0.18,
+    "floatGain": 0.2,
+    "meshWaveScale": 0.06
+  },
+  "anatomy": {
+    "summary": "Sculptural liquid chrome ferrofluid bridges and spiky magnetic rings suspended in pitch-black obsidian void, with delicate central magnetic web and subtle oil-slick metallic reflections.",
+    "voidCoveragePct": 73.2,
+    "spikeCoveragePct": 33.0
+  },
+  "params": {
+    "spikeBristleAmp": 0.0085,
+    "cavityPulseAmp": 0.011,
+    "viscousDriftAmp": 0.0055,
+    "viscousBeatsPerCycle": 4.0,
+    "specularStrength": 0.52,
+    "iridescenceStrength": 0.18,
+    "lightOrbitBeats": 8.0,
+    "parallaxStrength": 0.028,
+    "blackFloorClamp": 0.024
+  },
+  "variations": [
+    {
+      "id": 0,
+      "name": "Magnetic Pulse",
+      "mode": "magnetic",
+      "desc": "Heavy 128 BPM electromagnet \u2014 taut elastic core tension, crisp spike bristling & gliding liquid-mercury studio light",
+      "spikeBristleAmp": 0.0085,
+      "cavityPulseAmp": 0.011,
+      "viscousDriftAmp": 0.0055,
+      "viscousBeatsPerCycle": 4.0,
+      "specularStrength": 0.52,
+      "iridescenceStrength": 0.18,
+      "lightOrbitBeats": 8.0,
+      "parallaxStrength": 0.028
+    },
+    {
+      "id": 1,
+      "name": "Subwoofer Surge",
+      "mode": "surge",
+      "desc": "Deep club drop field \u2014 stronger magnetic spike pull, taut web expansion & crisp chrome Fresnel flash on kicks",
+      "spikeBristleAmp": 0.014,
+      "cavityPulseAmp": 0.018,
+      "viscousDriftAmp": 0.0085,
+      "viscousBeatsPerCycle": 2.0,
+      "specularStrength": 0.72,
+      "iridescenceStrength": 0.3,
+      "lightOrbitBeats": 4.0,
+      "parallaxStrength": 0.036
+    },
+    {
+      "id": 2,
+      "name": "Zero-G Mercury",
+      "mode": "zero-g",
+      "desc": "Slow, hypnotic museum sculpture \u2014 minimal 2-bar liquid breathing with gliding silver softbox reflections over obsidian",
+      "spikeBristleAmp": 0.0045,
+      "cavityPulseAmp": 0.006,
+      "viscousDriftAmp": 0.0045,
+      "viscousBeatsPerCycle": 8.0,
+      "specularStrength": 0.44,
+      "iridescenceStrength": 0.12,
+      "lightOrbitBeats": 16.0,
+      "parallaxStrength": 0.032
+    },
+    {
+      "id": 3,
+      "name": "Classic 3D Ripple",
+      "mode": "legacy",
+      "desc": "Original universal 3D mesh wave displacement fallback",
+      "useLegacyFallback": true
+    }
+  ]
+}

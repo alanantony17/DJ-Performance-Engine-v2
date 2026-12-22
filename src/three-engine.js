@@ -1754,20 +1754,27 @@ export class ThreeDisplacementEngine {
     }
     this.surgeVelocity *= Math.exp(-6.0 * dt);
 
+    // Per-asset engineMotion damping (legacy assets default to 1.0; sculpted physical shaders stay rock-steady!)
+    const useCustomMotion = this.activeArchetype !== 'legacy' && this.activeBundle?.manifest?.engineMotion;
+    const em = useCustomMotion ? this.activeBundle.manifest.engineMotion : null;
+    const meshScaleGain = em && em.meshScaleGain !== undefined ? em.meshScaleGain : 1.0;
+    const camKickGain = em && em.camKickGain !== undefined ? em.camKickGain : 1.0;
+    const floatGain = em && em.floatGain !== undefined ? em.floatGain : 1.0;
+
     // Sub-bass Kick Heartbeat Scale Pulse
     if (audioState && audioState.kickTrigger && dropFactor > 0.15) {
-      this.meshScaleRecoil = Math.min(0.22, bass * 0.20 * dropFactor);
+      this.meshScaleRecoil = Math.min(0.22, bass * 0.20 * dropFactor * meshScaleGain);
     }
     this.meshScaleRecoil *= Math.exp(-10.5 * dt);
 
-    const verseScale = 1.0 + (bass * dropCfg.verseScaleMultiplier) + Math.sin(beatPhase * 6.28318) * 0.005;
-    const dropKickPump = Math.pow(Math.min(1.0, bass), 1.35) * dropCfg.dropScaleMultiplier;
+    const verseScale = 1.0 + ((bass * dropCfg.verseScaleMultiplier) + Math.sin(beatPhase * 6.28318) * 0.005) * meshScaleGain;
+    const dropKickPump = Math.pow(Math.min(1.0, bass), 1.35) * dropCfg.dropScaleMultiplier * meshScaleGain;
     const dropScale = 1.0 + dropKickPump + this.meshScaleRecoil;
     const scalePunch = THREE.MathUtils.lerp(verseScale, dropScale, dropFactor);
     this.mesh.scale.set(scalePunch, scalePunch, 1.0);
 
     // Subtle 3D vertical float
-    const floatY = Math.sin(now * 0.0007) * 0.05;
+    const floatY = Math.sin(now * 0.0007) * 0.05 * floatGain;
     this.mesh.position.y = floatY;
 
     // 5. Camera Target Setup
@@ -1776,7 +1783,7 @@ export class ThreeDisplacementEngine {
     let targetPosZ = 6.2;
 
     if (audioState && audioState.kickTrigger && dropFactor > 0.25) {
-      this.camKickImpulse += bass * dropCfg.camKickImpulse * dropFactor;
+      this.camKickImpulse += bass * dropCfg.camKickImpulse * dropFactor * camKickGain;
     }
     this.camKickImpulse *= Math.exp(-8.0 * dt);
     targetPosZ -= this.camKickImpulse;
