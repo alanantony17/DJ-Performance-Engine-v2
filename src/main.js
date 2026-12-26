@@ -1651,11 +1651,49 @@ window.engageEngine = engageEngine;
 window.rebuildThreeEngine = rebuildThreeEngine;
 window.softResetEngine = softResetEngine;
 
-// URL Parameter Detection for OBS / Clean Projection Mode (?clean=1 or ?projection=1)
+// URL Parameter Detection (?clean=1, ?asset=ferro, ?pulse=1, ?bpm=128)
 try {
   const urlParams = new URLSearchParams(window.location.search);
   if (urlParams.get('clean') === '1' || urlParams.get('projection') === '1' || urlParams.get('mode') === 'projection') {
     toggleCleanProjection(true);
+  }
+
+  const reqAsset = urlParams.get('asset');
+  const reqPulse = urlParams.get('pulse') === '1';
+  const reqBpm = parseFloat(urlParams.get('bpm') || '128');
+
+  const applyRequestedAsset = () => {
+    if (!reqAsset || !CONFIG.assets?.list?.length) return false;
+    const q = reqAsset.toLowerCase();
+    const match = CONFIG.assets.list.find(a =>
+      (a.name && a.name.toLowerCase().includes(q)) ||
+      (a.filename && a.filename.toLowerCase().includes(q))
+    );
+    if (match) {
+      selectAsset(match.id, false);
+      return true;
+    }
+    return false;
+  };
+
+  if (reqPulse || reqAsset) {
+    setTimeout(() => {
+      engageEngine();
+      if (reqPulse && audio) {
+        if (!isNaN(reqBpm) && reqBpm >= 60 && reqBpm <= 200) {
+          audio.setBpm(reqBpm, true);
+        }
+        audio.togglePulseMode(true);
+      }
+      if (!applyRequestedAsset()) {
+        const onDisc = () => {
+          if (applyRequestedAsset()) {
+            window.removeEventListener('engine:assetsDiscovered', onDisc);
+          }
+        };
+        window.addEventListener('engine:assetsDiscovered', onDisc);
+      }
+    }, 450);
   }
 } catch (_) {}
 
