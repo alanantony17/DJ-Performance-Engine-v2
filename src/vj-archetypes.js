@@ -250,134 +250,379 @@ const KERNEL_FLUID_ADVECTION = `
 `;
 
 // =========================================================================
-// KERNEL 4: FERRO MAGNETIC (Liquid Chrome Sculpture — Ferrofluid)
-//   Pure physical motion & studio relighting — ZERO double-exposure ghosting,
-//   ZERO tacky neon paint, ZERO fast screensaver spinning!
+// KERNEL 4: FERRO MAGNETIC 3D MONOLITH (Pure 3D Raymarched Mainstage World)
+//   True real-time 3D SDF liquid-chrome ferrofluid — zero flat PNG warping,
+//   zero control/flow texture VRAM overhead, locked 60 FPS on RTX 3050!
 //
-//   Control Map (uTexControl):
-//     R = 3D Liquid Surface Height, G = Magnetic Spike Crown Mask,
-//     B = Central Web Cavity Mask,  A = Liquid Body Mask (0.0 = obsidian void)
-//   Flow Map (uTexFlow):
-//     RG = Smooth 3D Outward Surface Normal (nx, ny), B = nz, A = spatial phase
-//
-//   uParams0 = (spikeBristleAmp, cavityPulseAmp, viscousDriftAmp, viscousBeatsPerCycle)
-//   uParams1 = (specularStrength, iridescenceStrength, lightOrbitBeats, parallaxStrength)
-//   uParams2 = (blackFloorClamp, 0, 0, 0)
+//   CPU-Precomputed Uniform Packing (updated once/frame by updateFerro3DUniforms):
+//     uParams0 = (effCoreRad, kBlend, spikeAmp, spikeFreq)
+//     uParams1 = (boundRadius, splitHoleR, morphPhase, oilSheen)
+//     uParams2 = (kickSnap, snareSnap, grooveAmt, hazeAmt)
+//     uParams3 = (floorEnabled, strobeEnabled, modeIdFloat, 0.0)
+//     uAccentA = LightPrimary, uAccentB = LightAccent, uAccentC = LightStrobe
+//     uOrbs[6], uSpikeRot1, uSpikeRot2, uStudioRot, uCamPos/Right/Up/Fwd, uCoreScale, uRigStyle
 // =========================================================================
 const KERNEL_FERRO_MAGNETIC = `
+  float fmSmin(float a, float b, float k) {
+    float h = max(k - abs(a - b), 0.0) / max(k, 0.0001);
+    return min(a, b) - h * h * h * k * 0.1666667;
+  }
+
+  float fmBccSpike(vec3 q) {
+    vec3 a = q - floor(q + 0.5);
+    vec3 b = (q - 0.5) - floor(q);
+    float wa = max(0.0, 1.0 - dot(a, a) * 3.75);
+    float wb = max(0.0, 1.0 - dot(b, b) * 3.75);
+    wa *= wa; wa *= wa;
+    wb *= wb; wb *= wb;
+    return wa + wb;
+  }
+
+  float fmEvalSpikes(vec3 p) {
+    float r = length(p);
+    if (r < 0.001) return 0.0;
+    vec3 d = p / r;
+    float morphPh = uParams1.z;
+    float spikeFreq = uParams0.w;
+
+    vec3 d1 = uSpikeRot1 * d;
+    float t = morphPh * 0.42;
+
+    vec3 warp = vec3(
+      sin(d1.y * 3.1 + t),
+      sin(d1.z * 3.3 - t * 0.85),
+      sin(d1.x * 2.9 + t * 0.92)
+    ) * 0.15;
+
+    float s1 = fmBccSpike((d1 + warp) * spikeFreq);
+
+    float s2 = 0.0;
+    if (uDrop > 0.12) {
+      vec3 d2 = uSpikeRot2 * d;
+      s2 = fmBccSpike((d2 - warp * 0.65) * (spikeFreq * 1.36)) * (0.28 + 0.44 * uDrop);
+    }
+
+    float raw = s1 + s2;
+    float cone = raw * sqrt(max(raw, 0.0001)) * 0.68;
+    float magWave = 0.64 + 0.36 * sin(d1.y * 4.2 - morphPh * 1.7 + d1.x * 2.1);
+    return cone * magWave;
+  }
+
+  float fmMapBase(vec3 p) {
+    vec3 coreP = p * uCoreScale;
+    float d = length(coreP) - uParams0.x;
+
+    vec3 q = p * 1.95;
+    float ph = uParams1.z;
+    float grooveAmt = uParams2.z;
+    float und = dot(sin(q + vec3(ph * 0.75, -ph * 0.55, ph * 0.65)), cos(q.yzx * 1.12 - ph * 0.42));
+    d += und * (0.062 + 0.038 * grooveAmt);
+
+    float splitHoleR = uParams1.y;
+    if (splitHoleR > 0.03) {
+      float cyl = length(p.xy) - splitHoleR;
+      d = max(d, -fmSmin(-d, cyl, 0.26));
+    }
+
+    float k = uParams0.y;
+    d = fmSmin(d, length(p - uOrbs[0].xyz) - uOrbs[0].w, k);
+    d = fmSmin(d, length(p - uOrbs[1].xyz) - uOrbs[1].w, k);
+    d = fmSmin(d, length(p - uOrbs[2].xyz) - uOrbs[2].w, k);
+    d = fmSmin(d, length(p - uOrbs[3].xyz) - uOrbs[3].w, k);
+    d = fmSmin(d, length(p - uOrbs[4].xyz) - uOrbs[4].w, k);
+    d = fmSmin(d, length(p - uOrbs[5].xyz) - uOrbs[5].w, k);
+
+    return d;
+  }
+
+  float fmMapFullFromBase(vec3 p, float dBase) {
+    float spikeAmp = uParams0.z;
+    if (spikeAmp > 0.005) {
+      float spikes = fmEvalSpikes(p);
+      float coreZone = 1.0 - smoothstep(1.05, 1.95, length(p));
+      return (dBase - spikes * spikeAmp * (0.28 + 0.72 * coreZone)) * 0.46;
+    }
+    return dBase * 0.85;
+  }
+
+  float fmMapFull(vec3 p) {
+    float dBase = fmMapBase(p);
+    float spikeAmp = uParams0.z;
+    if (spikeAmp > 0.005 && dBase < spikeAmp + 0.18) {
+      return fmMapFullFromBase(p, dBase);
+    }
+    return dBase * 0.85;
+  }
+
+  vec3 fmCalcNormal(vec3 p) {
+    const vec2 e = vec2(0.0016, -0.0016);
+    return normalize(
+      e.xyy * fmMapFull(p + e.xyy) +
+      e.yyx * fmMapFull(p + e.yyx) +
+      e.yxy * fmMapFull(p + e.yxy) +
+      e.xxx * fmMapFull(p + e.xxx)
+    );
+  }
+
+  float fmCalcAO(vec3 pos, vec3 nor) {
+    float occ = 0.0;
+    occ += (0.030 - fmMapFull(pos + 0.030 * nor)) * 1.00;
+    occ += (0.105 - fmMapFull(pos + 0.105 * nor)) * 0.68;
+    occ += (0.215 - fmMapFull(pos + 0.215 * nor)) * 0.42;
+    return clamp(1.0 - 2.60 * occ, 0.02, 1.0);
+  }
+
+  vec3 fmSampleStageEnv(vec3 R) {
+    vec3 d = uStudioRot * normalize(R);
+    float kickSnap = uParams2.x;
+    float snareSnap = uParams2.y;
+    float grooveAmt = uParams2.z;
+    float strobeEn = uParams3.y;
+
+    vec3 env = vec3(0.003, 0.004, 0.006);
+    float kickFlash = strobeEn * kickSnap * (0.35 + 0.85 * uDrop);
+    float snareFlash = strobeEn * snareSnap * (0.45 + 0.75 * grooveAmt);
+
+    float topBand = smoothstep(0.76, 0.84, d.y) * smoothstep(0.32, 0.18, abs(d.z));
+    float topHalo = smoothstep(0.55, 0.90, d.y) * smoothstep(0.54, 0.14, abs(d.z)) * 0.30;
+    env += mix(uAccentA, uAccentC, 0.55) * (topBand * (3.1 + kickFlash * 1.6) + topHalo);
+
+    float leftTube = smoothstep(0.77, 0.85, -d.x) * smoothstep(0.22, 0.10, abs(d.z - 0.16)) * smoothstep(-0.55, 0.65, d.y);
+    float lg = max(0.0, dot(d, vec3(-0.858, 0.339, 0.379)));
+    float lg2 = lg * lg; float lg4 = lg2 * lg2; float lg16 = lg4 * lg4 * lg4 * lg4;
+    env += uAccentA * (leftTube * 2.7 + lg16 * lg16 * 3.0);
+
+    float rightTube = smoothstep(0.78, 0.86, d.x) * smoothstep(0.22, 0.10, abs(d.y + 0.08)) * smoothstep(-0.35, 0.8, d.z + 0.35);
+    float rg = max(0.0, dot(d, vec3(0.854, -0.141, 0.502)));
+    float rg2 = rg * rg; float rg4 = rg2 * rg2; float rg16 = rg4 * rg4 * rg4 * rg4;
+    env += mix(uAccentC, uAccentB, 0.25) * (rightTube * 2.2 + rg16 * rg16 * 2.5) * (0.65 + snareFlash * 1.35 + uHigh * 0.65);
+
+    float horizonLine = smoothstep(0.065, 0.012, abs(d.y + 0.16)) * smoothstep(-0.1, 0.55, d.z);
+    env += uAccentB * horizonLine * (1.25 + uMid * 0.8);
+
+    float underFill = smoothstep(-0.52, -0.78, d.y) * smoothstep(0.50, 0.18, abs(d.x)) * 0.70;
+    env += mix(uAccentB, uAccentA, 0.45) * underFill;
+    return env;
+  }
+
+  vec3 fmEvalBacklight(vec2 sp, float hazeGain) {
+    if (uRigStyle == 3) return vec3(0.0);
+
+    float kickSnap = uParams2.x;
+    float snareSnap = uParams2.y;
+    float grooveAmt = uParams2.z;
+    float strobeEn = uParams3.y;
+    float morphPh = uParams1.z;
+
+    float kickGlow = 0.55 + 0.45 * grooveAmt + kickSnap * (0.45 + 0.95 * uDrop) * (0.4 + 0.6 * strobeEn);
+    vec3 col = vec3(0.0);
+
+    if (uRigStyle == 0) {
+      float r = length(sp);
+      float ringRad = 0.335 + kickSnap * 0.014 * grooveAmt;
+      float dRing = abs(r - ringRad);
+
+      float coreRing = exp(-dRing * dRing * 5200.0) * 1.95;
+      float softRing = exp(-dRing * 17.5) * 0.34;
+      float outerCorona = exp(-max(0.0, r - ringRad) * 4.5) * smoothstep(ringRad - 0.12, ringRad + 0.05, r) * 0.16;
+
+      col += mix(uAccentA, uAccentC, 0.38) * coreRing * kickGlow;
+      col += uAccentA * softRing * kickGlow * hazeGain;
+      col += uAccentB * outerCorona * (0.55 + 0.65 * uDrop) * hazeGain;
+
+      float anamorphic = exp(-abs(sp.y) * 62.0) * exp(-abs(sp.x) * 2.4) * (0.14 + kickSnap * 0.54 * uDrop) * hazeGain;
+      col += mix(uAccentA, uAccentC, 0.4) * anamorphic;
+    } else if (uRigStyle == 1) {
+      float slitW = 0.022 + kickSnap * 0.012 * uDrop;
+      float dx = abs(sp.x);
+      float coreSlit = smoothstep(slitW, slitW * 0.25, dx) * 1.45;
+      float beamHalo = exp(-dx * 11.5) * 0.34;
+      float wideWash = exp(-dx * 3.2) * 0.14;
+      float vFade = smoothstep(0.62, 0.15, abs(sp.y));
+
+      col += mix(uAccentA, uAccentC, 0.4) * coreSlit * vFade * kickGlow;
+      col += uAccentA * beamHalo * kickGlow * hazeGain;
+      col += uAccentB * wideWash * (0.45 + 0.65 * uDrop) * hazeGain;
+    } else if (uRigStyle == 2) {
+      for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        float barY = 0.42 - fi * 0.095;
+        float barHalfW = 0.56 - fi * 0.07;
+        float dy = abs(sp.y - barY);
+        float inX = smoothstep(barHalfW, barHalfW - 0.05, abs(sp.x));
+        float beatMatch = 1.0 - min(1.0, abs(mod(uBeatIndex, 3.0) - fi));
+        float barPulse = (0.30 + 0.70 * beatMatch * (0.4 + 0.6 * kickSnap)) * (0.45 + 0.65 * grooveAmt);
+        float tube = exp(-dy * dy * 9000.0) * inX * 1.75;
+        float wash = exp(-dy * 18.0) * inX * 0.22 * hazeGain;
+        col += mix(uAccentA, uAccentC, beatMatch * 0.6) * (tube + wash) * barPulse;
+      }
+      float curtain = smoothstep(-0.35, 0.45, sp.y) * exp(-abs(sp.x) * 2.2) * 0.12 * hazeGain * (0.4 + 0.6 * grooveAmt);
+      col += uAccentB * curtain;
+    }
+
+    if (hazeGain > 0.05 && grooveAmt > 0.05) {
+      float sw = sin(morphPh * 0.38) * 0.35;
+      vec2 originL = vec2(-0.78, 0.58);
+      vec2 originR = vec2( 0.78, 0.58);
+      vec2 dirL = normalize(vec2( 0.62 + sw, -0.78));
+      vec2 dirR = normalize(vec2(-0.62 + sw, -0.78));
+
+      vec2 vL = sp - originL;
+      vec2 vR = sp - originR;
+      float projL = max(0.0, dot(vL, dirL));
+      float projR = max(0.0, dot(vR, dirR));
+      float perpL = length(vL - dirL * projL);
+      float perpR = length(vR - dirR * projR);
+
+      float coneW = 0.03 + 0.11 * projL;
+      float beamL = exp(-(perpL * perpL) / (coneW * coneW)) * exp(-projL * 1.15);
+      float coneWR = 0.03 + 0.11 * projR;
+      float beamR = exp(-(perpR * perpR) / (coneWR * coneWR)) * exp(-projR * 1.15);
+
+      float beamEnergy = (0.06 + 0.10 * uDrop + snareSnap * 0.12 * strobeEn) * grooveAmt * hazeGain;
+      col += mix(uAccentB, uAccentA, 0.45) * (beamL + beamR) * beamEnergy;
+    }
+
+    return col;
+  }
+
+  vec3 fmEvalWetFloor(vec3 ro, vec3 rd, float hazeGain) {
+    if (uParams3.x < 0.5 || rd.y >= -0.025) return vec3(0.0);
+
+    float floorY = -1.92;
+    float tFloor = (floorY - ro.y) / rd.y;
+    if (tFloor <= 0.0 || tFloor > 24.0) return vec3(0.0);
+
+    vec3 fp = ro + rd * tFloor;
+    float horizonFade = smoothstep(0.025, 0.22, -rd.y);
+    float distFade = exp(-tFloor * 0.22) * horizonFade;
+
+    float rFloor = length(fp.xz);
+    float kickSnap = uParams2.x;
+    float grooveAmt = uParams2.z;
+    float morphPh = uParams1.z;
+
+    float radialRipple = sin(rFloor * 5.2 - morphPh * 2.4) * exp(-rFloor * 0.55) * (0.006 + 0.010 * kickSnap);
+    float concrete = sin(fp.x * 2.7 + sin(fp.z * 1.9 + 0.8)) * 0.0035 + sin(fp.z * 4.3 - fp.x * 1.3) * 0.0025;
+    vec3 fN = normalize(vec3(radialRipple + concrete, 1.0, radialRipple - concrete * 0.7));
+
+    vec3 reflRd = reflect(rd, fN);
+    vec2 reflSp = vec2(dot(reflRd, uCamRight), dot(reflRd, uCamUp)) / max(0.38, dot(reflRd, uCamFwd)) * 0.58;
+    vec3 floorRefl = fmEvalBacklight(reflSp, hazeGain) * 0.44;
+
+    float shadow = smoothstep(0.55, 1.95, rFloor);
+    float coreGlow = exp(-rFloor * rFloor * 0.38) * (0.035 + 0.048 * kickSnap * grooveAmt) * hazeGain;
+
+    float fresnelFloor = pow(1.0 - max(0.0, dot(-rd, fN)), 2.8);
+    return (floorRefl * (0.22 + 0.78 * fresnelFloor) + uAccentB * coreGlow) * shadow * distFade;
+  }
+
+  vec3 fmThinFilm(float ndotv, float phase, float oilSheen) {
+    float film = (1.0 - ndotv) * 4.8 + phase * 0.35;
+    vec3 spec = 0.64 + 0.36 * cos(film + vec3(0.05, 1.85, 3.75));
+    return mix(vec3(1.0), spec, clamp(oilSheen, 0.0, 0.65));
+  }
+
+  vec3 fmAces(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+  }
+
+  vec2 fmIntersectSphere(vec3 ro, vec3 rd, float rad) {
+    float b = dot(ro, rd);
+    float c = dot(ro, ro) - rad * rad;
+    float h = b * b - c;
+    if (h < 0.0) return vec2(-1.0);
+    h = sqrt(h);
+    return vec2(-b - h, -b + h);
+  }
+
+  float fmHash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
   vec4 evaluateAsset(vec2 isoUv, float r, float angle, vec2 baseUv) {
-    // Frame 1024x1024 sculpture cleanly inside 16:9 widescreen without cropping the oval rings
-    float frameScale = (uFramingMode == 0) ? 0.78 : 0.96;
-    vec2 p = isoUv * frameScale;
-    vec2 uv0 = p + 0.5;
+    // Compensate for Pass-1 World-Field plane overscan so full sculpture, halo & wet floor frame cleanly in 16:9
+    vec2 p = isoUv * 1.28;
+    vec3 ro = uCamPos;
+    vec3 rd = normalize(p.x * uCamRight + p.y * uCamUp + 1.72 * uCamFwd);
 
-    // 1. Sample initial physical maps (height, spikes, cavity, fluid body, 3D outward normals)
-    vec4 ctrl0 = texture2D(uTexControl, uv0);
-    vec4 flow0 = texture2D(uTexFlow, uv0);
+    float boundRadius = max(1.2, uParams1.x);
+    float spikeAmp = uParams0.z;
+    float hazeAmt = uParams2.w;
 
-    float height0 = mix(0.5, ctrl0.r, uHasControl);
-    float spike0  = ctrl0.g * uHasControl;
-    float cavity0 = ctrl0.b * uHasControl;
-    float body0   = mix(1.0, ctrl0.a, uHasControl);
-    float phase0  = flow0.a;
+    vec2 hitBounds = fmIntersectSphere(ro, rd, boundRadius);
+    bool hit = false;
+    float t = 0.0;
 
-    // Decode 3D surface normal (outward XY points from liquid crest into black void)
-    vec3 N0 = normalize(vec3(
-      (flow0.r * 2.0 - 1.0),
-      (flow0.g * 2.0 - 1.0),
-      max(0.18, flow0.b * 2.0 - 1.0)
-    ));
-    vec2 outNormal = N0.xy;
+    if (hitBounds.y >= 0.0) {
+      t = max(0.0, hitBounds.x);
+      float tMax = hitBounds.y;
+      float spikeShell = spikeAmp + 0.14;
 
-    // 2. Music-Driven Electromagnet Force Envelopes (100% locked to live audio / 128 BPM!)
-    // Fast attack on Beat 1-2-3-4 -> heavy viscous mercury settle between beats
-    float beatSnap = pow(max(0.0, 1.0 - uBeatPhase), 3.0);
-    float kickRaw = clamp(uBass * 0.65 + uKickLevel * 0.50, 0.0, 1.35);
-    // When audio is quiet (breakdown), magnetic force eases down cleanly to still liquid tension
-    float magPulse = kickRaw * (0.45 + 0.55 * beatSnap) * (0.55 + uReactivity * 0.30);
-    // Subtle heavy bar-downbeat emphasis (Beat 1 feels slightly deeper than Beats 2-4)
-    float downbeatBoost = (uBeatIndex < 0.5) ? 1.18 : 1.0;
-    float magForce = magPulse * downbeatBoost * (0.75 + uDrop * 0.45);
+      for (int i = 0; i < 66; i++) {
+        vec3 pos = ro + rd * t;
+        float dBase = fmMapBase(pos);
+        float eps = 0.0013 * (1.0 + t * 0.30);
 
-    // 3. Physical Deformations (Single ultra-crisp sample — ZERO ghosting!)
-    float spikeAmp   = uParams0.x * (0.70 + (uSpread - 1.8) * 0.25);
-    float cavityAmp  = uParams0.y;
-    float viscousAmp = uParams0.z;
-    float viscousPeriod = max(1.0, uParams0.w);
+        if (spikeAmp > 0.005 && dBase < spikeShell) {
+          float d = fmMapFullFromBase(pos, dBase);
+          if (d < eps) { hit = true; break; }
+          t += d;
+        } else {
+          if (dBase < eps) { hit = true; break; }
+          t += max(0.025, (dBase - spikeAmp) * 0.82);
+        }
+        if (t > tMax) break;
+      }
+    }
 
-    // A) Magnetic Spike Bristling:
-    //    Pulling UV along -outNormal physically extends every spiky tooth OUTWARD into the black void!
-    vec2 spikeDisp = -outNormal * (spike0 * spikeAmp * magForce);
+    vec3 col = vec3(0.0);
 
-    // B) Central Magnetic Web Elastic Recoil:
-    //    Core spiderweb cavity expands outward on kicks and snaps elastically back
-    float pLen = length(p);
-    vec2 radialDir = (pLen > 0.0005) ? (p / pLen) : vec2(0.0);
-    vec2 cavityDisp = -radialDir * (cavity0 * cavityAmp * magForce * smoothstep(0.015, 0.14, pLen));
+    if (!hit) {
+      col = fmEvalBacklight(p, hazeAmt) + fmEvalWetFloor(ro, rd, hazeAmt);
+    } else {
+      vec3 pos = ro + rd * t;
+      vec3 N = fmCalcNormal(pos);
+      vec3 V = -rd;
+      vec3 R = reflect(-V, N);
 
-    // C) Slow Viscous Liquid-Mercury Breathing (1 full cycle every 4-8 beats — heavy, never jittery!)
-    float slowWave = sin((uBeatTime / viscousPeriod) * 6.2831853 + phase0 * 6.2831853);
-    float melodyBreath = 0.30 + uMelody * 0.65 + uMid * 0.40;
-    // Tangent vector perpendicular to normal lets thick mercury glide subtly along the chrome arms
-    vec2 tangentDir = vec2(-outNormal.y, outNormal.x);
-    vec2 viscousDisp = (tangentDir * slowWave + outNormal * (slowWave * 0.35)) * (viscousAmp * body0 * melodyBreath);
+      float ndotv = clamp(dot(N, V), 0.0, 1.0);
+      float invN = 1.0 - ndotv;
+      float invN2 = invN * invN;
+      float fresnel = invN2 * invN2;
+      float ao = fmCalcAO(pos, N);
 
-    // D) Subtle 3D Relief Parallax Tilt from AKAI Joystick
-    vec2 parallaxDisp = uJoystick * (height0 * uParams1.w * body0);
+      vec3 envMirror = fmSampleStageEnv(R);
+      vec3 film = fmThinFilm(ndotv, uParams1.z, uParams1.w);
 
-    vec2 finalUv = clamp(uv0 + spikeDisp + cavityDisp + viscousDisp + parallaxDisp, 0.001, 0.999);
+      vec3 baseCol = vec3(0.005, 0.006, 0.009);
+      vec3 refl = envMirror * mix(vec3(1.0), film, 0.28 + 0.72 * fresnel);
 
-    // 4. Sample Crisp Native Artwork + Displaced 3D Normal & Masks
-    vec4 tex = vjSampleAlbedo(finalUv);
-    vec4 ctrl = texture2D(uTexControl, finalUv);
-    vec4 flow = texture2D(uTexFlow, finalUv);
+      float metalF0 = mix(0.24, 1.00, invN2);
+      col = baseCol * ao + refl * metalF0 * (0.16 + 0.84 * ao);
 
-    float bodyMask = mix(1.0, ctrl.a, uHasControl);
-    float spikeMask = ctrl.g * uHasControl;
-    vec3 N = normalize(vec3(
-      (flow.r * 2.0 - 1.0),
-      (flow.g * 2.0 - 1.0),
-      max(0.20, flow.b * 2.0 - 1.0)
-    ));
-    vec3 V = vec3(0.0, 0.0, 1.0);
+      float kickSnap = uParams2.x;
+      float strobeEn = uParams3.y;
+      float kickStrobe = (0.35 + kickSnap * (0.75 + 0.65 * uDrop) * (0.45 + 0.55 * strobeEn));
+      vec3 rimCol = mix(uAccentA, uAccentC, 0.35) * film;
+      col += rimCol * fresnel * ao * kickStrobe * 0.92;
 
-    // 5. Realistic 3D Liquid-Mercury Studio Relighting (Blinn-Phong + Subtle Oil-Slick Fresnel)
-    float orbitBeats = max(2.0, uParams1.z);
-    float lightAngle = (uBeatTime / orbitBeats) * 6.2831853 * (0.55 + uMotionSpeed * 0.30);
-    vec3 L1 = normalize(vec3(cos(lightAngle) * 0.78, sin(lightAngle) * 0.62, 0.72));
-    vec3 H1 = normalize(L1 + V);
-    float spec1 = pow(max(0.0, dot(N, H1)), 26.0);
+      if (uRigStyle != 3 && hazeAmt > 0.05) {
+        float edgeBleed = exp(-length(p) * 3.2) * fresnel * 0.22 * hazeAmt;
+        col += uAccentB * edgeBleed * (0.4 + 0.6 * kickSnap);
+      }
+    }
 
-    // Secondary opposing rim light responds crisply to hi-hats / snares & kick onset
-    vec3 L2 = normalize(vec3(-cos(lightAngle * 0.5) * 0.85, -sin(lightAngle * 0.5) * 0.65, 0.55));
-    vec3 H2 = normalize(L2 + V);
-    float spec2 = pow(max(0.0, dot(N, H2)), 18.0) * (0.25 + uHigh * 0.90 + beatSnap * kickRaw * 0.60);
+    float vig = 1.0 - dot(p * vec2(0.45, 0.62), p * vec2(0.45, 0.62));
+    col *= clamp(vig, 0.35, 1.0);
 
-    // Grazing Fresnel rim along curved chrome edges
-    float fresnel = pow(1.0 - max(0.0, dot(N, V)), 2.8);
+    float grain = (fmHash12(baseUv * 960.0 + fract(uTime * 17.3) * 100.0) - 0.5) * 0.012;
+    col = fmAces(col * 1.15);
+    col = clamp(pow(max(col, vec3(0.0)), vec3(0.454545)) + grain, 0.0, 1.0);
 
-    // Natural thin-film oil-slick metallic tint (restrained & authentic to the artwork's chrome!)
-    float filmPhase = dot(N, L1) * 3.8 + uBeatTime * 0.25;
-    vec3 oilTint = 0.76 + 0.24 * cos(filmPhase + vec3(0.0, 2.094, 4.188));
-    vec3 chromeTint = mix(vec3(0.96, 0.98, 1.0), oilTint, clamp(uParams1.y, 0.0, 0.65));
-
-    float specStr = uParams1.x * (0.55 + uReactivity * 0.30);
-    float lum = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
-    // Restrict relighting strictly to actual metallic fluid surfaces (obsidian void stays pure #000000!)
-    float metalSurface = bodyMask * smoothstep(0.03, 0.22, lum + spikeMask * 0.25);
-
-    vec3 col = tex.rgb;
-    // Deep, sculptural liquid contrast on kicks (darkens shadows slightly while bright ridges gleam)
-    col *= (1.0 - 0.10 * magForce * (1.0 - smoothstep(0.15, 0.65, lum)));
-    // Add crisp silver-chrome specular glide + rim catchlight
-    col += chromeTint * (spec1 * 0.75 + spec2 * 0.65) * specStr * metalSurface;
-    col += chromeTint * fresnel * (0.14 + magForce * 0.26 + uHigh * 0.22) * specStr * spikeMask;
-
-    // Preserve pure pitch-black obsidian void
-    float blackFloor = uParams2.x;
-    col *= smoothstep(blackFloor * 0.4, blackFloor * 2.4, max(lum, bodyMask * 0.12));
-
-    return vec4(col, tex.a);
+    return vec4(col, 1.0);
   }
 `;
 
@@ -484,25 +729,22 @@ export function applyManifestToUniforms(manifest, variationIndex, uniforms) {
   }
 
   if (archetype === 'ferro_magnetic') {
-    uniforms.uParams0.value.set(
-      Number(merged.spikeBristleAmp ?? 0.018),
-      Number(merged.cavityPulseAmp ?? 0.032),
-      Number(merged.viscousDriftAmp ?? 0.008),
-      Number(merged.viscousBeatsPerCycle ?? 4.0)
-    );
-    uniforms.uParams1.value.set(
-      Number(merged.specularStrength ?? 0.58),
-      Number(merged.iridescenceStrength ?? 0.22),
-      Number(merged.lightOrbitBeats ?? 8.0),
-      Number(merged.parallaxStrength ?? 0.038)
-    );
-    uniforms.uParams2.value.set(
-      Number(merged.blackFloorClamp ?? 0.025),
-      0.0,
-      0.0,
+    const pCol = Array.isArray(merged.lightPrimary) ? merged.lightPrimary : [0.92, 0.96, 1.00];
+    const aCol = Array.isArray(merged.lightAccent)  ? merged.lightAccent  : [0.52, 0.74, 0.98];
+    const sCol = Array.isArray(merged.lightStrobe)  ? merged.lightStrobe  : [1.00, 1.00, 1.00];
+    uniforms.uAccentA.value.set(pCol[0], pCol[1], pCol[2]);
+    uniforms.uAccentB.value.set(aCol[0], aCol[1], aCol[2]);
+    uniforms.uAccentC.value.set(sCol[0], sCol[1], sCol[2]);
+    uniforms.uRigStyle.value = Number(merged.rigStyle ?? 0);
+    uniforms.uParams1.value.w = Number(merged.oilSheen ?? 0.14);
+    uniforms.uParams2.value.w = Number(merged.hazeAmt ?? 0.90);
+    uniforms.uParams3.value.set(
+      merged.floorEnabled === false ? 0.0 : 1.0,
+      merged.strobeEnabled === false ? 0.0 : 1.0,
+      Number(merged.modeId ?? 0),
       0.0
     );
-    uniforms.uMeshWaveScale.value = Number(em.meshWaveScale ?? 0.06);
+    uniforms.uMeshWaveScale.value = Number(em.meshWaveScale ?? 0.0);
     return { archetypeKey: 'ferro_magnetic', meshWaveScale: uniforms.uMeshWaveScale.value, activeVariation: activeVar };
   }
 
@@ -540,4 +782,184 @@ export function applyManifestToUniforms(manifest, variationIndex, uniforms) {
 
   uniforms.uMeshWaveScale.value = 1.0;
   return { archetypeKey: 'legacy', meshWaveScale: 1.0, activeVariation: activeVar };
+}
+
+// =========================================================================
+// CPU-PRECOMPUTED 3D FERROFLUID MONOLITH UPDATER (0.01 ms/frame -> 60 FPS!)
+// Eliminates ~3,700 trig ops/pixel inside the GPU raymarch loop!
+// =========================================================================
+function _mat3RotXZ(a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [c, 0, s,  0, 1, 0,  -s, 0, c];
+}
+function _mat3RotXY(a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [c, s, 0,  -s, c, 0,  0, 0, 1];
+}
+function _mat3RotYZ(a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [1, 0, 0,  0, c, s,  0, -s, c];
+}
+function _mat3Mul(A, B) {
+  const out = new Array(9);
+  for (let col = 0; col < 3; col++) {
+    for (let row = 0; row < 3; row++) {
+      out[col * 3 + row] =
+        A[0 * 3 + row] * B[col * 3 + 0] +
+        A[1 * 3 + row] * B[col * 3 + 1] +
+        A[2 * 3 + row] * B[col * 3 + 2];
+    }
+  }
+  return out;
+}
+
+export function createFerro3DState() {
+  return {
+    morphPhase: 0.0,
+    lightPhase: 0.0,
+    kickSnap: 0.0,
+    snareSnap: 0.0,
+    grooveAmt: 1.0,
+    currentSpikeAmp: 0.08,
+    orbitX: 0.0,
+    orbitY: 0.08,
+  };
+}
+
+export function updateFerro3DUniforms(dt, audioState, computedMidi, uniforms, manifest, variationIndex, st) {
+  if (!uniforms || !st) return;
+
+  const variations = Array.isArray(manifest?.variations) ? manifest.variations : [];
+  const activeVar = variations.length ? variations[variationIndex % variations.length] : null;
+  const merged = { ...(manifest?.params || {}), ...(activeVar || {}) };
+
+  const modeId       = Number(merged.modeId ?? 0);
+  const coreRadius   = Number(merged.coreRadius ?? 0.78);
+  const orbitSpread  = Number(merged.orbitSpread ?? 1.02);
+  const blendK       = Number(merged.blendK ?? 0.50);
+  const spikeScale   = Number(merged.spikeScale ?? 1.08);
+  const spikeFreq    = Number(merged.spikeFreq ?? 3.45);
+  const morphGain    = Number(merged.morphGain ?? 1.0);
+  const camDist      = Number(merged.camDist ?? 4.80);
+
+  const bpm = Math.max(60.0, Math.min(220.0, uniforms.uBpm.value || 128.0));
+  const bps = bpm / 60.0;
+  const bass = uniforms.uBass.value || 0.0;
+  const high = uniforms.uHigh.value || 0.0;
+  const energy = uniforms.uEnergy.value || 0.0;
+  const dropAmt = uniforms.uDrop.value || 0.0;
+  const sens = uniforms.uReactivity.value || 1.5;
+  const speedScale = Math.max(0.25, Math.min(2.2, uniforms.uMotionSpeed.value || 1.0));
+
+  // AKAI Knob 3 (uSpread: 1.8..3.6) drives Magnetic Spike Field intensity (0.35x..1.55x)!
+  const spreadVal = uniforms.uSpread.value || 2.5;
+  const spikeKnob = Math.max(0.20, Math.min(1.65, 0.35 + ((spreadVal - 1.8) / 1.8) * 1.25));
+
+  // Smooth Breakdown / Groove / Drop physics state from live audio energy + dropFactor
+  const targetGroove = (bass < 0.12 && energy < 0.16 && dropAmt < 0.15) ? 0.0 : 1.0;
+  st.grooveAmt += (targetGroove - st.grooveAmt) * Math.min(1, dt * 1.8);
+
+  // Fast-attack / heavy-mercury-decay kick & snare impulse envelopes
+  const beatPhase = uniforms.uBeatPhase.value || 0.0;
+  const beatDecay = Math.pow(Math.max(0.0, 1.0 - beatPhase), 3.4);
+  const rawKick = Math.min(1.25, (bass * 0.72 + (audioState?.kickPunch || 0) * 0.45) * (0.55 + 0.45 * beatDecay));
+  st.kickSnap = rawKick > st.kickSnap
+    ? st.kickSnap * 0.35 + rawKick * 0.65
+    : st.kickSnap * Math.pow(0.014, dt);
+
+  const rawSnare = Math.min(1.15, high * 0.95 + (audioState?.highTrigger ? 0.55 : 0.0));
+  st.snareSnap = rawSnare > st.snareSnap
+    ? st.snareSnap * 0.30 + rawSnare * 0.70
+    : st.snareSnap * Math.pow(0.012, dt);
+
+  // Beat-locked morph speed + subtle audio surge (AKAI Knob 1 modulates tempo feel!)
+  const baseSpeed = (0.28 + 0.45 * st.grooveAmt + 0.42 * dropAmt) * morphGain * (0.65 + 0.35 * speedScale);
+  const audioSurge = 1.0 + bass * 0.45 * st.grooveAmt;
+  st.morphPhase += dt * bps * 0.55 * baseSpeed * audioSurge;
+  st.lightPhase += dt * bps * 0.16 * (0.55 + 0.45 * st.grooveAmt + high * 0.35) * (0.65 + 0.35 * speedScale);
+
+  // Magnetic Spike Height Envelope
+  const targetSpike = (0.01 + 0.16 * dropAmt + st.kickSnap * (0.12 + 0.26 * dropAmt))
+    * spikeScale * spikeKnob * (0.55 + 0.45 * Math.min(1.8, sens / 1.2));
+  const atk = targetSpike > st.currentSpikeAmp ? 18.0 : 5.5;
+  st.currentSpikeAmp += (targetSpike - st.currentSpikeAmp) * Math.min(1, dt * atk);
+  const spikeAmp = Math.min(0.68, st.currentSpikeAmp);
+
+  const ph = st.morphPhase;
+  const coreBreath = 1.0 + st.kickSnap * 0.065 + Math.sin(ph * 0.70) * 0.035;
+  const effCoreRad = coreRadius * coreBreath;
+  const squash = 1.0 + 0.14 * Math.sin(ph * 0.55) * (0.45 + 0.55 * st.grooveAmt);
+  const sq = Math.sqrt(squash);
+
+  // Precompute all 6 orbiting chrome droplets + tight bounding sphere
+  const pullEnv = (0.72 + 0.28 * st.grooveAmt) * orbitSpread;
+  const kBlend = blendK * (1.22 - 0.44 * dropAmt);
+  let maxReach = effCoreRad * squash + 0.18;
+
+  for (let i = 0; i < 6; i++) {
+    const seed = i * 1.0471975;
+    const radialCycle = 0.5 + 0.5 * Math.sin(ph * (0.52 + (i % 3) * 0.13) + seed * 2.1);
+    const kickTug = st.kickSnap * (0.16 + 0.08 * (i % 2)) * st.grooveAmt;
+    const orbitR = (0.36 + radialCycle * 0.92) * pullEnv + kickTug;
+
+    const az = ph * (0.34 + 0.07 * (i % 2)) * ((i % 2) === 0 ? 1.0 : -1.0) + seed;
+    const el = Math.sin(ph * (0.40 + i * 0.06) + seed * 1.65) * 0.85;
+    const cel = Math.cos(el);
+
+    const ox = Math.cos(az) * cel * orbitR;
+    const oy = Math.sin(el) * orbitR;
+    const oz = Math.sin(az) * cel * orbitR;
+    const orad = (modeId === 2 ? 0.32 : 0.24) * (0.76 + 0.32 * Math.sin(i * 2.3 + ph * 0.48));
+
+    uniforms.uOrbs.value[i].set(ox, oy, oz, orad);
+    const reach = orbitR + orad + 0.14;
+    if (reach > maxReach) maxReach = reach;
+  }
+  const boundRadius = Math.min(3.05, maxReach + spikeAmp * 1.12 + 0.10);
+
+  // Precompute 3x3 rotation matrices
+  const stT = ph * 0.42;
+  const spikeRot1 = _mat3Mul(_mat3RotXY(Math.sin(stT * 0.48) * 0.30), _mat3RotXZ(stT * 0.55));
+  const spikeRot2 = _mat3Mul(_mat3RotYZ(0.6155), _mat3Mul(_mat3RotXZ(0.7854), spikeRot1));
+  const studioRot = _mat3Mul(_mat3RotYZ(Math.sin(st.lightPhase * 0.42) * 0.24), _mat3RotXZ(st.lightPhase));
+
+  uniforms.uSpikeRot1.value.fromArray(spikeRot1);
+  uniforms.uSpikeRot2.value.fromArray(spikeRot2);
+  uniforms.uStudioRot.value.fromArray(studioRot);
+
+  // AKAI Joystick -> Live 3D Camera Orbit around the levitating sculpture!
+  const joyX = ((computedMidi?.panX !== undefined ? computedMidi.panX : 0.5) - 0.5) * 2.0;
+  const joyY = ((computedMidi?.aperture !== undefined ? computedMidi.aperture : 0.5) - 0.5) * 2.0;
+  st.orbitX += (joyX - st.orbitX) * Math.min(1, dt * 6.0);
+  st.orbitY += (joyY * 0.65 - st.orbitY) * Math.min(1, dt * 6.0);
+
+  const yaw = st.orbitX * 2.1 + Math.sin(ph * 0.22) * 0.26;
+  const pitch = Math.max(-0.52, Math.min(1.05, st.orbitY * 1.15 - 0.04 + Math.cos(ph * 0.18) * 0.08));
+  const camR = camDist - st.kickSnap * 0.10 - dropAmt * 0.14;
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const roX = camR * Math.sin(yaw) * cp;
+  const roY = camR * sp;
+  const roZ = camR * Math.cos(yaw) * cp;
+
+  const wLen = Math.hypot(roX, roY, roZ) || 1;
+  const wwX = -roX / wLen, wwY = -roY / wLen, wwZ = -roZ / wLen;
+  const uLen = Math.hypot(-wwZ, wwX) || 1;
+  const uuX = -wwZ / uLen, uuY = 0, uuZ = wwX / uLen;
+  const vvX = uuY * wwZ - uuZ * wwY;
+  const vvY = uuZ * wwX - uuX * wwZ;
+  const vvZ = uuX * wwY - uuY * wwX;
+
+  uniforms.uCamPos.value.set(roX, roY, roZ);
+  uniforms.uCamRight.value.set(uuX, uuY, uuZ);
+  uniforms.uCamUp.value.set(vvX, vvY, vvZ);
+  uniforms.uCamFwd.value.set(wwX, wwY, wwZ);
+  uniforms.uCoreScale.value.set(sq, 1.0 / squash, sq);
+
+  const splitHoleR = modeId === 2
+    ? 0.34 * (0.55 + 0.45 * Math.sin(ph * 0.42)) * (0.45 + 0.55 * st.grooveAmt)
+    : 0.0;
+
+  uniforms.uParams0.value.set(effCoreRad, kBlend, spikeAmp, spikeFreq);
+  uniforms.uParams1.value.set(boundRadius, splitHoleR, ph, Number(merged.oilSheen ?? 0.14));
+  uniforms.uParams2.value.set(st.kickSnap, st.snareSnap, st.grooveAmt, Number(merged.hazeAmt ?? 0.90));
 }

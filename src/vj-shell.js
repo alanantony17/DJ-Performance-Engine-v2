@@ -140,6 +140,19 @@ export const VJ_SHELL_PRELUDE = `
   uniform vec4 uParams3;
   uniform vec3 uAccentA;
   uniform vec3 uAccentB;
+  uniform vec3 uAccentC;
+
+  // --- 4B. Pure 3D Procedural World Uniforms (CPU-Precomputed Once Per Frame) ---
+  uniform vec4 uOrbs[6];
+  uniform mat3 uSpikeRot1;
+  uniform mat3 uSpikeRot2;
+  uniform mat3 uStudioRot;
+  uniform vec3 uCamPos;
+  uniform vec3 uCamRight;
+  uniform vec3 uCamUp;
+  uniform vec3 uCamFwd;
+  uniform vec3 uCoreScale;
+  uniform int  uRigStyle;
 
   // --- 5. Immutable Engine Shell Stage Overrides ---
   uniform float uPadSlam;
@@ -400,6 +413,28 @@ export function createSharedVjUniforms(neutralControlTex, neutralFlowTex) {
     uParams3: { value: new THREE.Vector4(0.0, 0.0, 0.0, 0.0) },
     uAccentA: { value: new THREE.Vector3(1.0, 0.78, 0.26) },
     uAccentB: { value: new THREE.Vector3(0.22, 0.58, 1.0) },
+    uAccentC: { value: new THREE.Vector3(1.0, 1.0, 1.0) },
+
+    // Pure 3D Procedural World Uniforms (CPU-Precomputed Once Per Frame)
+    uOrbs: {
+      value: [
+        new THREE.Vector4(0, 0, 0, 0.2),
+        new THREE.Vector4(0, 0, 0, 0.2),
+        new THREE.Vector4(0, 0, 0, 0.2),
+        new THREE.Vector4(0, 0, 0, 0.2),
+        new THREE.Vector4(0, 0, 0, 0.2),
+        new THREE.Vector4(0, 0, 0, 0.2),
+      ],
+    },
+    uSpikeRot1: { value: new THREE.Matrix3() },
+    uSpikeRot2: { value: new THREE.Matrix3() },
+    uStudioRot: { value: new THREE.Matrix3() },
+    uCamPos: { value: new THREE.Vector3(0, 0, 4.8) },
+    uCamRight: { value: new THREE.Vector3(1, 0, 0) },
+    uCamUp: { value: new THREE.Vector3(0, 1, 0) },
+    uCamFwd: { value: new THREE.Vector3(0, 0, -1) },
+    uCoreScale: { value: new THREE.Vector3(1, 1, 1) },
+    uRigStyle: { value: 0 },
 
     // Stage Overrides
     uPadSlam: { value: 0.0 },

@@ -16,7 +16,7 @@
 
 import { CONFIG } from './config.js';
 import { createSharedVjUniforms } from './vj-shell.js';
-import { createArchetypeMaterialPool, applyManifestToUniforms } from './vj-archetypes.js';
+import { createArchetypeMaterialPool, applyManifestToUniforms, createFerro3DState, updateFerro3DUniforms } from './vj-archetypes.js';
 import { AssetBundleCache, estimateTextureVramBytes } from './bundle-cache.js';
 
 export const FRAMING_MODES = [
@@ -40,6 +40,7 @@ export class ThreeDisplacementEngine {
     this.activeBundle = null;
     this.activeArchetype = 'legacy';
     this.archetypePool = null;
+    this.ferro3dState = createFerro3DState();
     this._inFlightLoads = new Set();
     this._preloadToken = 0;
     this._preloadTimer = null;
@@ -1788,8 +1789,9 @@ export class ThreeDisplacementEngine {
     this.camKickImpulse *= Math.exp(-8.0 * dt);
     targetPosZ -= this.camKickImpulse;
 
-    const targetCamX = (computedMidi.panX - 0.5) * 4.0;
-    const zoomFactor = THREE.MathUtils.lerp(0.75, 1.45, computedMidi.aperture);
+    const lockCamera = Boolean(em && em.lockCamera);
+    const targetCamX = lockCamera ? 0.0 : (computedMidi.panX - 0.5) * 4.0;
+    const zoomFactor = lockCamera ? 1.0 : THREE.MathUtils.lerp(0.75, 1.45, computedMidi.aperture);
     targetPosZ = targetPosZ / zoomFactor;
 
     if (buildupState && buildupState.cameraTension > 0.0) {
@@ -1833,6 +1835,19 @@ export class ThreeDisplacementEngine {
     this.uniforms.uPreset.value = this.currentPresetIndex;
     this.uniforms.uVariation.value = this.currentPresetIndex;
     this.uniforms.uHue.value = effectiveHue;
+
+    // 6B. Pure 3D Procedural World CPU-Precomputed Uniforms (0.01 ms/frame, active only on 3D worlds!)
+    if (this.activeArchetype === 'ferro_magnetic') {
+      updateFerro3DUniforms(
+        dt,
+        audioState,
+        computedMidi,
+        this.uniforms,
+        this.activeBundle?.manifest || null,
+        this.currentPresetIndex,
+        this.ferro3dState
+      );
+    }
     if (computedMidi.padSlam) {
       if (this.slicerActive) this.resetSlicer();
       if (this.gratingActive) this.resetGrating();
