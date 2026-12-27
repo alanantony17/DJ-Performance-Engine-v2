@@ -626,6 +626,98 @@ const KERNEL_FERRO_MAGNETIC = `
   }
 `;
 
+// =========================================================================
+// KERNEL 5: PHASE 2 BEAT-LOCKED CINEMA VIDEO LOOP (Blender Cycles / Veo MP4)
+//
+// Parameter Packing:
+//   uParams0 = (videoAspect, kickZoomGain, highlightPunch, chromaKickGain)
+//   uParams1 = (contrastGain, saturationGain, joyPanGain, vignetteAmt)
+//   uParams3.z = modeId (0=Beat-Locked Cinema, 1=Drop Surge & Punch,
+//                        2=Half-Time Dream Drift, 3=Sacred Mirror Kaleidoscope)
+// =========================================================================
+const KERNEL_VIDEO_LOOP = `
+  vec4 evaluateAsset(vec2 isoUv, float r, float angle, vec2 baseUv) {
+    int modeId = int(uParams3.z + 0.5);
+    float vAspect = max(0.5, uParams0.x);
+    float kickZoomGain = uParams0.y;
+    float highlightPunch = uParams0.z;
+    float chromaGain = uParams0.w;
+
+    float contrastGain = max(0.7, uParams1.x);
+    float satGain = max(0.0, uParams1.y);
+    float joyPanGain = uParams1.z;
+    float vignetteAmt = uParams1.w;
+
+    // 1. Exact 1:1 Aspect-Correct Cover Mapping + Pass-1 World-Field Frustum Compensation
+    //    (Pass-1 PlaneGeometry 16x9 at z=6.2 overscans 60deg FOV by 9.0 / 7.16 = 1.257x)
+    float fit = (uMeshAspect > vAspect) ? (vAspect / uMeshAspect) : 1.0;
+    float frustumComp = (uFramingMode == 0) ? 1.255 : 1.0;
+    vec2 vp = vec2(isoUv.x / vAspect, isoUv.y) * (fit * frustumComp);
+
+    // 2. Audio-reactive micro-zoom & AKAI Joystick gentle parallax pan/zoom
+    float kickEnv = clamp(uKickLevel * 0.70 + uBass * 0.55 + uKickRings[0].y * 0.45, 0.0, 1.6);
+    float dropScale = mix(0.45, 1.25, uDrop);
+    float zoomAmt = 1.0 - kickEnv * kickZoomGain * dropScale;
+
+    if (modeId == 2) {
+      // Half-Time Dream Drift: slow hypnotic breath
+      zoomAmt -= 0.025 * sin(uBeatTime * 0.785398);
+    }
+
+    // AKAI Joystick: Y = gentle zoom-in/out, X = smooth lateral framing drift
+    float joyZoom = 1.0 - clamp(uJoystick.y, -0.5, 0.5) * 0.24 * joyPanGain;
+    vec2 joyOffset = vec2(-uJoystick.x, -uJoystick.y * 0.5) * 0.12 * joyPanGain;
+    vp = vp * (zoomAmt * joyZoom) + joyOffset;
+
+    // 3. Mode 3: Sacred Mirror Kaleidoscope (clean 4-way symmetry, razor sharp!)
+    if (modeId == 3) {
+      float kRot = sin(uBeatTime * 0.392699) * 0.12 + uUvRotation * 0.08;
+      vp = vjRot2D(kRot) * vp;
+      vp = abs(vp) * 1.12 - vec2(0.06);
+    }
+
+    vec2 sampleUv = clamp(vp + 0.5, vec2(0.001), vec2(0.999));
+
+    // 4. Sample NVDEC Hardware Video Texture (with optional Drop Kick radial prism split)
+    vec3 col;
+    float radialSplit = chromaGain * kickEnv * (0.25 + uDrop * 0.95) * length(vp);
+    if (radialSplit > 0.0008 && !(uBuildupActive > 0.5 && uRiserType == 2)) {
+      vec2 dir = (length(vp) > 0.001) ? normalize(vp) : vec2(1.0, 0.0);
+      vec2 off = dir * radialSplit;
+      float rCh = texture2D(uTexture, clamp(sampleUv + off, vec2(0.001), vec2(0.999))).r;
+      float gCh = texture2D(uTexture, sampleUv).g;
+      float bCh = texture2D(uTexture, clamp(sampleUv - off, vec2(0.001), vec2(0.999))).b;
+      col = vec3(rCh, gCh, bCh);
+    } else {
+      col = vjSampleAlbedo(sampleUv).rgb;
+    }
+
+    // 5. Obsidian-Preserving Club Grade (keeps pure #000000 space dead black on LED walls!)
+    float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    // Contrast pivot around dark-midtone so highlights pop without lifting blacks
+    col = mix(vec3(luma), col, satGain);
+    col = pow(max(col, vec3(0.0)), vec3(1.0 / contrastGain)) * mix(1.0, 1.06, clamp(contrastGain - 1.0, 0.0, 1.0));
+
+    // Highlight-only sub-bass & snare luminous punch (zero black-floor lift!)
+    float brightMask = smoothstep(0.08, 0.52, luma);
+    float punch = (kickEnv * highlightPunch * (0.55 + uDrop * 0.75) + uHigh * 0.14) * brightMask;
+    col += col * punch;
+
+    // Mode 2 subtle warm velvet bloom lift
+    if (modeId == 2) {
+      col += uAccentA * (luma * luma) * (0.12 + uMelody * 0.22);
+    }
+
+    // Subtle cinema edge vignette (keeps edges clean on widescreen stages)
+    if (vignetteAmt > 0.001) {
+      float vig = 1.0 - smoothstep(0.45, 0.92, length(vp * vec2(1.25, 1.15))) * vignetteAmt;
+      col *= vig;
+    }
+
+    return vec4(col, 1.0);
+  }
+`;
+
 export const ARCHETYPE_DEFINITIONS = {
   legacy: {
     id: 'legacy',
@@ -656,6 +748,12 @@ export const ARCHETYPE_DEFINITIONS = {
     name: 'Ferrofluid Magnetic Sculpture',
     badge: 'FERRO MAGNETIC',
     kernel: KERNEL_FERRO_MAGNETIC,
+  },
+  video_loop: {
+    id: 'video_loop',
+    name: 'Beat-Locked Cinema Loop',
+    badge: '3D VIDEO LOOP',
+    kernel: KERNEL_VIDEO_LOOP,
   },
 };
 
@@ -778,6 +876,27 @@ export function applyManifestToUniforms(manifest, variationIndex, uniforms) {
     uniforms.uAccentB.value.set(accB[0], accB[1], accB[2]);
     uniforms.uMeshWaveScale.value = Number(em.meshWaveScale ?? 0.60);
     return { archetypeKey: 'fluid_advection', meshWaveScale: uniforms.uMeshWaveScale.value, activeVariation: activeVar };
+  }
+
+  if (archetype === 'video_loop' || manifest.runtimeMode === 'video_loop') {
+    const modeId = Number(merged.modeId ?? varIdx ?? 0);
+    const vAspect = Number(merged.videoAspect ?? manifest.video?.aspect ?? (16.0 / 9.0));
+    const kickZoom = Number(merged.kickZoomGain ?? (modeId === 1 ? 0.042 : (modeId === 2 ? 0.012 : 0.022)));
+    const hiPunch = Number(merged.highlightPunch ?? (modeId === 1 ? 0.28 : (modeId === 2 ? 0.14 : 0.16)));
+    const chroma = Number(merged.chromaKickGain ?? (modeId === 1 ? 0.012 : 0.0));
+
+    uniforms.uParams0.value.set(vAspect, kickZoom, hiPunch, chroma);
+    uniforms.uParams1.value.set(
+      Number(merged.contrastGain ?? (modeId === 1 ? 1.12 : 1.02)),
+      Number(merged.saturationGain ?? (modeId === 1 ? 1.10 : 1.03)),
+      Number(merged.joyPanGain ?? 1.0),
+      Number(merged.vignetteAmt ?? 0.12)
+    );
+    uniforms.uParams3.value.set(0.0, 0.0, modeId, 0.0);
+    const accA = Array.isArray(merged.bloomTint) ? merged.bloomTint : [1.0, 0.65, 0.25];
+    uniforms.uAccentA.value.set(accA[0], accA[1], accA[2]);
+    uniforms.uMeshWaveScale.value = Number(em.meshWaveScale ?? 0.0);
+    return { archetypeKey: 'video_loop', meshWaveScale: uniforms.uMeshWaveScale.value, activeVariation: activeVar };
   }
 
   uniforms.uMeshWaveScale.value = 1.0;

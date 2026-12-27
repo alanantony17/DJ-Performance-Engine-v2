@@ -263,6 +263,7 @@ export async function autoDiscoverAssets() {
         if (data.mainCount) {
           CONFIG.assets.mainCount = data.mainCount;
         }
+        CONFIG.assets.discovered = true;
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('engine:assetsDiscovered', {
             detail: {

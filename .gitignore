@@ -14,3 +14,6 @@ __pycache__/
 # Temporary QA render frames (keep compiled control.png + manifest.json tracked!)
 assets/_compiled/**/qa_renders/
 assets/_compiled/**/qa_channels.jpg
+
+# Temporary Blender Studio render scratch frames (auto-deleted after MP4 encode)
+blender_studio/.work/

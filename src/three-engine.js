@@ -18,6 +18,7 @@ import { CONFIG } from './config.js';
 import { createSharedVjUniforms } from './vj-shell.js';
 import { createArchetypeMaterialPool, applyManifestToUniforms, createFerro3DState, updateFerro3DUniforms } from './vj-archetypes.js';
 import { AssetBundleCache, estimateTextureVramBytes } from './bundle-cache.js';
+import { DualDeckVideoPool } from './video-deck.js';
 
 export const FRAMING_MODES = [
   { id: 0, key: 'world', name: 'World-Field', badge: 'WORLD FIELD', desc: '16:9 Screen Fill + UV Flow (seamless mirrored repeat)' },
@@ -41,6 +42,7 @@ export class ThreeDisplacementEngine {
     this.activeArchetype = 'legacy';
     this.archetypePool = null;
     this.ferro3dState = createFerro3DState();
+    this.videoDecks = new DualDeckVideoPool();
     this._inFlightLoads = new Set();
     this._preloadToken = 0;
     this._preloadTimer = null;
@@ -991,6 +993,66 @@ export class ThreeDisplacementEngine {
 
   _activateArchetypeForEntry(entry, variationIndex = 0) {
     const manifest = entry?.manifest || null;
+
+    // Phase 2: Dual-Deck Beat-Locked Cinema Video Loop Path
+    if (manifest && manifest.runtimeMode === 'video_loop' && entry.videoUrl) {
+      const res = applyManifestToUniforms(manifest, variationIndex, this.uniforms);
+      const targetKey = (res.archetypeKey && this.archetypePool[res.archetypeKey]) ? res.archetypeKey : 'video_loop';
+      this.activeArchetype = targetKey;
+      this.activeBundle = entry;
+      this.material = this.archetypePool[targetKey];
+      if (this.mesh) this.mesh.material = this.material;
+
+      this.uniforms.uTexControl.value = this.bundleCache.neutralControlTex;
+      this.uniforms.uHasControl.value = 0.0;
+      this.uniforms.uTexFlow.value = this.bundleCache.neutralFlowTex;
+      this.uniforms.uHasFlow.value = 0.0;
+      this.uniforms.uVariation.value = variationIndex;
+
+      if (targetKey === 'legacy') {
+        // Explicit Pad-5 Legacy fallback on static poster artwork
+        this.videoDecks.pauseAll();
+        if (entry.texture) {
+          this.currentTexture = entry.texture;
+          this.uniforms.uTexture.value = entry.texture;
+        }
+        return res;
+      }
+
+      // Activate pre-buffered video deck (0.0 ms swap if warm in Standby!)
+      const active = this.videoDecks.activate(entry.videoUrl, false);
+      if (active) {
+        this.currentTexture = active.texture;
+        this.uniforms.uTexture.value = active.texture;
+        this.uniforms.uParams0.value.x = active.aspect || (16.0 / 9.0);
+      } else {
+        // Evicted from 2-slot pool after playing several other videos: show poster cleanly while re-buffering
+        if (entry.texture) {
+          this.currentTexture = entry.texture;
+          this.uniforms.uTexture.value = entry.texture;
+        }
+        const expectedUrl = entry.videoUrl;
+        this.videoDecks.prepare(expectedUrl)
+          .then(() => {
+            if (this.activeBundle === entry && this.activeArchetype === 'video_loop') {
+              const readyDeck = this.videoDecks.activate(expectedUrl, false);
+              if (readyDeck) {
+                this.currentTexture = readyDeck.texture;
+                this.uniforms.uTexture.value = readyDeck.texture;
+                this.uniforms.uParams0.value.x = readyDeck.aspect || (16.0 / 9.0);
+              }
+            }
+          })
+          .catch((err) => {
+            console.warn('[ThreeEngine] Video deck re-buffer failed, keeping static poster:', err?.message || err);
+          });
+      }
+      return res;
+    }
+
+    // Switching to non-video asset -> pause NVDEC hardware decoder immediately (0% video GPU!)
+    this.videoDecks.pauseAll();
+
     if (manifest && manifest.runtimeMode === 'shader_archetype') {
       const res = applyManifestToUniforms(manifest, variationIndex, this.uniforms);
       const targetKey = (res.archetypeKey && this.archetypePool[res.archetypeKey]) ? res.archetypeKey : 'legacy';
@@ -1048,7 +1110,9 @@ export class ThreeDisplacementEngine {
     }));
 
     const stats = this.bundleCache.getStats();
-    console.log(`[ThreeEngine] Active Asset: ${name} [${this.activeArchetype.toUpperCase()} / ${activeStyle.name}] [${this.getFramingMode().name}] (VRAM Cache: ${stats.vramUsedMB}/${stats.vramBudgetMB} MB, ${stats.count} items).`);
+    const vStats = this.videoDecks.getStats();
+    const vTag = this.activeArchetype === 'video_loop' ? ` | VideoDeck ${vStats.activeDeck} (${vStats.vramUsedMB} MB)` : '';
+    console.log(`[ThreeEngine] Active Asset: ${name} [${this.activeArchetype.toUpperCase()} / ${activeStyle.name}] [${this.getFramingMode().name}] (VRAM Cache: ${stats.vramUsedMB}/${stats.vramBudgetMB} MB, ${stats.count} items${vTag}).`);
     return archInfo;
   }
 
@@ -1069,6 +1133,38 @@ export class ThreeDisplacementEngine {
     const manifest = await manifestRes.json();
     if (!manifest || manifest.status !== 'verified') {
       throw new Error('Bundle manifest not verified');
+    }
+
+    // Phase 2: Seamless Pre-Rendered 3D Video Loop Bundle (Blender Cycles / Veo MP4)
+    if (manifest.runtimeMode === 'video_loop') {
+      const videoRel = manifest.video && manifest.video.src ? manifest.video.src : 'loop.mp4';
+      const videoUrl = baseDir + videoRel;
+      const [posterTexture, preparedVideo] = await Promise.all([
+        this._loadImageTexture(source, { mipmaps: true, mirrorWrap: true }),
+        this.videoDecks.prepare(videoUrl),
+      ]);
+      const palette = this.extractHarmonicPalette(posterTexture.image);
+
+      let chosenMode = 0;
+      if (manifest.defaultFraming === 'totem' || manifest.defaultFraming === 'portal') chosenMode = 1;
+      else if (manifest.defaultFraming === 'classic') chosenMode = 2;
+      else if (manifest.defaultFraming === 'world') chosenMode = 0;
+      else if (hintFraming === 'totem') chosenMode = 1;
+      else if (hintFraming === 'world') chosenMode = 0;
+
+      return {
+        texture: posterTexture,
+        controlTexture: null,
+        flowTexture: null,
+        videoUrl,
+        videoAspect: preparedVideo.aspect || (16.0 / 9.0),
+        isVideoLoop: true,
+        manifest,
+        palette,
+        chosenMode,
+        vramBytes: estimateTextureVramBytes(posterTexture),
+        isCompiledBundle: true,
+      };
     }
 
     const maps = manifest.maps || {};
@@ -1114,7 +1210,7 @@ export class ThreeDisplacementEngine {
 
     // 1. Instant 0.0ms Byte-Budgeted Bundle/Texture Cache Hit
     const cached = this.touchCachedTexture(source);
-    if (cached) {
+    if (cached && !(assetMeta && assetMeta.compiled && !cached.isCompiledBundle)) {
       this._applyLoadedEntry(cached, name, hintFraming);
       return;
     }
@@ -1836,7 +1932,7 @@ export class ThreeDisplacementEngine {
     this.uniforms.uVariation.value = this.currentPresetIndex;
     this.uniforms.uHue.value = effectiveHue;
 
-    // 6B. Pure 3D Procedural World CPU-Precomputed Uniforms (0.01 ms/frame, active only on 3D worlds!)
+    // 6B. Pure 3D Procedural World & Phase 2 Video Loop Updaters (0.01 ms/frame)
     if (this.activeArchetype === 'ferro_magnetic') {
       updateFerro3DUniforms(
         dt,
@@ -1846,6 +1942,14 @@ export class ThreeDisplacementEngine {
         this.activeBundle?.manifest || null,
         this.currentPresetIndex,
         this.ferro3dState
+      );
+    } else if (this.activeArchetype === 'video_loop') {
+      this.videoDecks.updatePlayback(
+        dt,
+        audioState,
+        computedMidi,
+        this.activeBundle?.manifest || null,
+        this.currentPresetIndex
       );
     }
     if (computedMidi.padSlam) {
@@ -2167,6 +2271,9 @@ export class ThreeDisplacementEngine {
     if (this._onDragOver) window.removeEventListener('dragover', this._onDragOver);
     if (this._onDrop) window.removeEventListener('drop', this._onDrop);
 
+    if (this.videoDecks) {
+      this.videoDecks.disposeAll();
+    }
     if (this.bundleCache) {
       this.bundleCache.disposeAll();
     }

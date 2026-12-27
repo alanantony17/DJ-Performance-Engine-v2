@@ -387,12 +387,18 @@ def find_compiled_bundle(assets_dir, crate_id, filename):
                 with open(disk_path, 'r', encoding='utf-8') as f:
                     manifest = json.load(f)
                 if manifest.get('status') == 'verified':
+                    runtime_mode = manifest.get('runtimeMode', 'shader_archetype')
+                    if runtime_mode == 'video_loop':
+                        video_rel = (manifest.get('video') or {}).get('src', 'loop.mp4')
+                        video_disk = os.path.join(os.path.dirname(disk_path), video_rel)
+                        if not (os.path.isfile(video_disk) and os.path.getsize(video_disk) > 1024):
+                            continue
                     return {
                         'compiled': True,
                         'bundleUrl': web_url,
-                        'runtimeMode': manifest.get('runtimeMode', 'shader_archetype'),
-                        'archetype': manifest.get('archetype', 'legacy'),
-                        'badge': manifest.get('badge') or manifest.get('archetype', 'SMART').upper().replace('_', ' '),
+                        'runtimeMode': runtime_mode,
+                        'archetype': manifest.get('archetype', 'video_loop' if runtime_mode == 'video_loop' else 'legacy'),
+                        'badge': manifest.get('badge') or ('3D VIDEO LOOP' if runtime_mode == 'video_loop' else manifest.get('archetype', 'SMART').upper().replace('_', ' ')),
                         'defaultFraming': manifest.get('defaultFraming'),
                     }
             except Exception:

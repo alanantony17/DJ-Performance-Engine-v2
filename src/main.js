@@ -1685,15 +1685,27 @@ try {
         }
         audio.togglePulseMode(true);
       }
-      if (!applyRequestedAsset()) {
+      if (CONFIG.assets.discovered) {
+        applyRequestedAsset();
+      } else {
         const onDisc = () => {
-          if (applyRequestedAsset()) {
-            window.removeEventListener('engine:assetsDiscovered', onDisc);
-          }
+          window.removeEventListener('engine:assetsDiscovered', onDisc);
+          applyRequestedAsset();
         };
         window.addEventListener('engine:assetsDiscovered', onDisc);
       }
     }, 450);
+  } else {
+    // Also auto-upgrade restored boot asset if /api/assets reveals a compiled bundle for it
+    window.addEventListener('engine:assetsDiscovered', () => {
+      if (!threeEngine || !threeEngine.currentAssetSource) return;
+      const upgraded = CONFIG.assets.list.find(
+        a => a && a.path === threeEngine.currentAssetSource && a.compiled && !threeEngine.activeBundle
+      );
+      if (upgraded) {
+        selectAsset(upgraded.id, false);
+      }
+    }, { once: true });
   }
 } catch (_) {}
 
