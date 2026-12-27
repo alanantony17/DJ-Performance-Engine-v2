@@ -258,6 +258,21 @@ def render_scene(slug, scene_path, args):
     if args.force and not args.preview_still:
         shutil.rmtree(frames_dir, ignore_errors=True)
         os.makedirs(frames_dir, exist_ok=True)
+    elif not args.preview_still:
+        meta_file = os.path.join(work_scene_dir, ".job_meta.json")
+        sig = {"res_x": res_x, "res_y": res_y, "fps": fps, "total_frames": total_frames}
+        prev_sig = None
+        if os.path.isfile(meta_file):
+            try:
+                with open(meta_file, "r", encoding="utf-8") as mf:
+                    prev_sig = json.load(mf)
+            except Exception:
+                prev_sig = None
+        if prev_sig != sig:
+            shutil.rmtree(frames_dir, ignore_errors=True)
+            os.makedirs(frames_dir, exist_ok=True)
+            with open(meta_file, "w", encoding="utf-8") as mf:
+                json.dump(sig, mf)
 
     # Clean factory scene & build controller once
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -267,10 +282,23 @@ def render_scene(slug, scene_path, args):
 
     scene.cycles.samples = samples
     scene.cycles.use_adaptive_sampling = True
-    scene.cycles.adaptive_threshold = 0.025
+    scene.cycles.adaptive_threshold = 0.035
+    scene.render.use_persistent_data = True
+    denoise_desc = "None"
     try:
         scene.cycles.use_denoising = True
-        scene.cycles.denoiser = 'OPENIMAGEDENOISE'
+        if scene.cycles.device == 'GPU' and 'OPTIX' in device_desc:
+            try:
+                scene.cycles.denoiser = 'OPTIX'
+                denoise_desc = "OptiX GPU"
+            except Exception:
+                scene.cycles.denoiser = 'OPENIMAGEDENOISE'
+                if hasattr(scene.cycles, 'denoising_use_gpu'):
+                    scene.cycles.denoising_use_gpu = True
+                denoise_desc = "OpenImageDenoise (GPU)"
+        else:
+            scene.cycles.denoiser = 'OPENIMAGEDENOISE'
+            denoise_desc = "OpenImageDenoise"
     except Exception:
         scene.cycles.use_denoising = False
 
@@ -286,7 +314,7 @@ def render_scene(slug, scene_path, args):
     print(f"  SCENE   : {meta.get('title', slug)} ({slug})")
     print(f"  DEVICE  : {device_desc}")
     print(f"  FORMAT  : {res_x}x{res_y} @ {fps} FPS | {total_frames} frames ({duration_sec:.2f}s / {meta.get('nativeBpm', 128)} BPM)")
-    print(f"  QUALITY : Cycles {samples} samples + OpenImageDenoise + AgX")
+    print(f"  QUALITY : Cycles {samples} samples + {denoise_desc} + AgX")
     print("=" * 72)
 
     if args.preview_still:
