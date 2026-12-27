@@ -659,20 +659,61 @@ class BlackHoleSceneController:
             scene.view_settings.view_transform = 'Filmic'
         scene.view_settings.exposure = 0.08
 
-        # Clean Optical Fog Glow Compositor
-        scene.use_nodes = True
-        cnt = scene.node_tree
-        cnt.nodes.clear()
-        rl = cnt.nodes.new("CompositorNodeRLayers")
-        glare = cnt.nodes.new("CompositorNodeGlare")
-        glare.glare_type = 'FOG_GLOW'
-        glare.quality = 'HIGH'
-        glare.threshold = 1.9
-        glare.size = 7
-        glare.mix = -0.35
-        comp = cnt.nodes.new("CompositorNodeComposite")
-        cnt.links.new(rl.outputs["Image"], glare.inputs["Image"])
-        cnt.links.new(glare.outputs["Image"], comp.inputs["Image"])
+        # Clean Optical Fog Glow Compositor (Blender 4.x AND Blender 5.0-5.3+ compatible!)
+        try:
+            scene.render.compositor_device = 'CPU'
+        except Exception:
+            pass
+        try:
+            scene.render.use_compositing = True
+        except Exception:
+            pass
+
+        if hasattr(scene, "compositing_node_group"):
+            # Blender 5.0-5.3+ Compositor Node Group API
+            cnt = bpy.data.node_groups.new("BlackHoleComp", "CompositorNodeTree")
+            scene.compositing_node_group = cnt
+            cnt.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+            rl = cnt.nodes.new("CompositorNodeRLayers")
+            comp = cnt.nodes.new("NodeGroupOutput")
+            rl_out = rl.outputs["Image"] if "Image" in rl.outputs else rl.outputs[0]
+            comp_in = comp.inputs["Image"] if "Image" in comp.inputs else comp.inputs[0]
+            try:
+                glare = cnt.nodes.new("CompositorNodeGlare")
+                for sock_name, val in (
+                    ("Type", "Fog Glow"),
+                    ("Quality", "High"),
+                    ("Threshold", 1.9),
+                    ("Size", 0.7),
+                    ("Strength", 0.65),
+                ):
+                    if sock_name in glare.inputs:
+                        try:
+                            glare.inputs[sock_name].default_value = val
+                        except Exception:
+                            pass
+                glare_in = glare.inputs["Image"] if "Image" in glare.inputs else glare.inputs[0]
+                glare_out = glare.outputs["Image"] if "Image" in glare.outputs else glare.outputs[0]
+                cnt.links.new(rl_out, glare_in)
+                cnt.links.new(glare_out, comp_in)
+            except Exception as e:
+                print(f"[BlackHole] Compositor Glare fallback ({e}); linking clean AgX pass.")
+                cnt.links.new(rl_out, comp_in)
+        elif hasattr(scene, "node_tree"):
+            # Blender 4.x Compositor API
+            scene.use_nodes = True
+            cnt = scene.node_tree
+            cnt.nodes.clear()
+            rl = cnt.nodes.new("CompositorNodeRLayers")
+            glare = cnt.nodes.new("CompositorNodeGlare")
+            glare.glare_type = 'FOG_GLOW'
+            glare.quality = 'HIGH'
+            glare.threshold = 1.9
+            glare.size = 7
+            glare.mix = -0.35
+            comp = cnt.nodes.new("CompositorNodeComposite")
+            cnt.links.new(rl.outputs["Image"], glare.inputs["Image"])
+            cnt.links.new(glare.outputs["Image"], comp.inputs["Image"])
 
     def _apply_camera(self, cam_pos, roll_deg):
         self.cam_obj.location = tuple(cam_pos)

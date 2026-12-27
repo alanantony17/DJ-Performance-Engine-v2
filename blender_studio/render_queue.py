@@ -153,9 +153,12 @@ def encode_mp4_blender_vse(frames_dir, total_frames, out_mp4, res_x, res_y, fps)
     except Exception:
         pass
 
-    vse_scene.sequence_editor_create()
+    if not vse_scene.sequence_editor:
+        vse_scene.sequence_editor_create()
+    seq_ed = vse_scene.sequence_editor
+    strips = seq_ed.strips if hasattr(seq_ed, "strips") else seq_ed.sequences
     first_frame = os.path.join(frames_dir, "frame_0000.png")
-    strip = vse_scene.sequence_editor.sequences.new_image(
+    strip = strips.new_image(
         name="RenderedFrames",
         filepath=first_frame,
         channel=1,
@@ -164,7 +167,10 @@ def encode_mp4_blender_vse(frames_dir, total_frames, out_mp4, res_x, res_y, fps)
     for i in range(1, total_frames):
         strip.elements.append(f"frame_{i:04d}.png")
 
-    vse_scene.render.image_settings.file_format = 'FFMPEG'
+    if hasattr(vse_scene.render.image_settings, "media_type"):
+        vse_scene.render.image_settings.media_type = 'VIDEO'
+    else:
+        vse_scene.render.image_settings.file_format = 'FFMPEG'
     vse_scene.render.image_settings.color_mode = 'RGB'
     vse_scene.render.ffmpeg.format = 'MPEG4'
     vse_scene.render.ffmpeg.codec = 'H264'
@@ -172,6 +178,7 @@ def encode_mp4_blender_vse(frames_dir, total_frames, out_mp4, res_x, res_y, fps)
     vse_scene.render.ffmpeg.ffmpeg_preset = 'GOOD'
     vse_scene.render.ffmpeg.gopsize = max(12, fps)
     vse_scene.render.ffmpeg.audio_codec = 'NONE'
+    vse_scene.render.use_file_extension = False
     vse_scene.render.filepath = out_mp4
 
     bpy.ops.render.render(animation=True)
@@ -270,6 +277,8 @@ def render_scene(slug, scene_path, args):
     scene.render.resolution_x = res_x
     scene.render.resolution_y = res_y
     scene.render.resolution_percentage = 100
+    if hasattr(scene.render.image_settings, "media_type"):
+        scene.render.image_settings.media_type = 'IMAGE'
     scene.render.image_settings.file_format = 'PNG'
     scene.render.image_settings.color_mode = 'RGB'
 
